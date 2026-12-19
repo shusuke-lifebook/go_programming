@@ -71,6 +71,21 @@
       ```
 
 - **短縮変数宣言**
+  - varを省略して変数を宣言することできる。
+  - 変数名と値を:=(コロンとイコール)でつなげるだけ、例えば「xi := 1」とすると、int型の変数xiが定義され、xiに1が代入される。
+    ```go
+    package main
+
+    import "fmt"
+
+    func main() {
+      xi := 1
+      xf64 := 1.2
+      xs := "test"
+      xt, xf := true, false
+      fmt.Println(xi, xf64, xs, xt, xf)
+    }
+    ```
 
 ## 1-3 データ型について学ぼう
 
