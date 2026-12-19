@@ -40,6 +40,17 @@
 - **宣言した変数はコード内で必ず使うこと**
   - 使用していない場合、エラーになる。
 - 　同じ型の変数を宣言する場合は、1行に纏めて記述することができる。
+  ```go
+  package main
+
+  import "fmt"
+
+  func main() {
+    var i int = 1
+    var t, f bool = true, false
+    fmt.Println(i, t, f)
+  }
+  ```
 
 ## 1-3 データ型について学ぼう
 
