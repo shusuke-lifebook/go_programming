@@ -51,6 +51,26 @@
     fmt.Println(i, t, f)
   }
   ```
+  - **複数の変数を宣言する**
+    - varの後に()をつけ、()内で複数の変数を宣言できる
+      ```go
+      package main
+
+      import "fmt"
+
+      func main() {
+        var (
+          i    int     = 1
+          f64  float64 = 1.2
+          s    string  = "test"
+          t, f bool    = true, false
+        )
+        fmt.Println(i, f64, s, t, f)
+      }
+
+      ```
+
+- **短縮変数宣言**
 
 ## 1-3 データ型について学ぼう
 
