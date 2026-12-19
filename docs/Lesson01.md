@@ -90,6 +90,29 @@
   - var 関数の外で定義することができる。複数の関数から呼び出せる。
   - 短縮変数宣言は、関数の中でしか使用できない。
 
+### 1-2-2 constを使って定数を宣言しよう
+- 定数は**const**を使って宣言できる。
+- const宣言した値は後から代入できない、宣言と同時に初期化する。
+- 定数はプログラム上で書き換える必要がない場合に使用する
+  ```go
+  package main
+
+  import "fmt"
+
+  const Pi = 3.14
+
+  const (
+    Username = "test_user"
+    Password = "test_pass"
+  )
+
+  func main() {
+    fmt.Println(Pi, Username, Password)
+  }
+
+  ```
+- **constとオバーフロー**
+
 ## 1-3 データ型について学ぼう
 
 ## 1-4 データの構造のしくみを学ぼう
