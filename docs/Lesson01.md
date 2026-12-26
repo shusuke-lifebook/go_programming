@@ -121,8 +121,6 @@
 
 ### 1-3-1 数値型の基本を知ろう
 
-### 1-3-1 数値型の基本を知ろう
-
 Go言語の数値型は、大きく分けて**整数型**、**浮動小数点型**、**複素数型**の3種類があります。メモリサイズや符号の有無を明示的に指定して扱うのが特徴です。
 
 #### 1. 整数型（Integer）
@@ -487,6 +485,89 @@ func main() {
 
 * 通常の1行の文字列に改行を少し入れたい場合は `\n` を使います。
 * SQL文やJSON、複数行のメッセージなど、見た目の通りに記述したい場合はバッククォート `` ` `` が便利です。
+
+### 1-3-3 論理値の基本を知ろう
+
+Go言語で真偽値（正しい・間違い）を扱うための型が論理値型（`bool`型）です。
+
+* **取りうる値**：`true`（真）または `false`（偽）の2つのみです。
+* **ゼロ値**：初期値を指定せずに宣言した場合の初期値は `false` になります。
+* **他の型との互換性**：他の言語（C言語など）のように `0` を `false`、`1` を `true` として扱うことはできません。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var b1 bool = true // 型を明示して宣言
+	b2 := false        // 型推論を使って宣言
+	var b3 bool        // 初期値なし（ゼロ値は false）
+
+	fmt.Println(b1, b2, b3) // true false false
+}
+```
+
+---
+
+#### 1. 論理演算子
+
+複数の論理値（または条件式）を組み合わせて評価するために、論理演算子を使用します。
+
+| 演算子 | 名称            | 説明                                         | 例                         |
+| :----: | :-------------- | :------------------------------------------- | :------------------------- |
+|  `&&`  | 論理積（AND）   | 両方が `true` のときだけ `true` になる       | `true && false` → `false`  |
+| `\|\|` | 論理和（OR）    | どちらか一方が `true` であれば `true` になる | `true \|\| false` → `true` |
+|  `!`   | 論理否定（NOT） | `true` と `false` を反転させる               | `!true` → `false`          |
+
+##### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("true && true =", true && true)
+	fmt.Println("true && false =", true && false)
+	fmt.Println("false && false =", false && false)
+
+	fmt.Println("true || true =", true || true)
+	fmt.Println("true || false =", true || false)
+	fmt.Println("false || false =", false || false)
+
+	fmt.Println("!true =", !true)
+	fmt.Println("!false =", !false)
+}
+```
+
+##### 実行結果
+
+```text
+true && true = true
+true && false = false
+false && false = false
+true || true = true
+true || false = true
+false || false = false
+!true = false
+!false = true
+```
+
+##### ポイント
+
+* **短絡評価（ショートサーキット）**
+  * `A && B` では、`A` が `false` だった時点で結果が `false` に確定するため、`B` は評価されません。
+  * `A || B` では、`A` が `true` だった時点で結果が `true` に確定するため、`B` は評価されません。
+* **比較演算子との組み合わせ** 実際のプログラムでは、以下のように比較演算子（`==`, `!=`, `<`, `>` など）と組み合わせて `if` 文の条件などでよく使われます。
+
+  ```go
+  age := 20
+  isAdult := age >= 18 && age < 65
+  fmt.Println(isAdult) // true
+  ```
+
+
 ## 1-4 データの構造のしくみを学ぼう
 
 ## 1-5 関数で処理をまとめよう
