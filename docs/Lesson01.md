@@ -918,4 +918,121 @@ func main() {
   ```
 * **配列との使い分け** サイズが厳密に決まっている場合や定数的に扱いたい場合は「配列」、それ以外のほとんどのケースでは柔軟に扱える「スライス」を使います。
 
+### 1-4-3 バイト配列をしろう
+
+バイト配列（一般的にはバイトスライス `[]byte`）は、**データを1バイト（8ビット：0〜255の整数）単位の並びとして扱う**ためのデータ構造です。Go言語では `byte` は `uint8` のエイリアス（別名）として定義されています。
+
+ファイルの読み書き、ネットワーク通信、JSONデータのやり取りなど、Go言語の実務では非常に頻繁に使われます。
+
+---
+
+#### 1. バイト配列の宣言と初期化
+
+バイト配列は `[]byte` 型として宣言します。文字列（`string`）から簡単に変換して作成することもできます。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	// 1. リテラルで直接初期化（0〜255の数値、またはシングルクォートの文字）
+	b1 := []byte{72, 101, 108, 108, 111}
+	b2 := []byte{'H', 'e', 'l', 'l', 'o'}
+	fmt.Println("b1:", b1) // [72 101 108 108 111]
+	fmt.Println("b2:", b2) // [72 101 108 108 111]
+
+	// 2. 文字列から []byte へ変換（最もよく使う方法）
+	b3 := []byte("Hello")
+	fmt.Println("b3:", b3) // [72 101 108 108 111]
+
+	// 3. make関数で長さを指定して作成（ゼロ値は 0）
+	b4 := make([]byte, 4)
+	fmt.Println("b4:", b4) // [0 0 0 0]
+}
+```
+
+---
+
+#### 2. 文字列（`string`）との相互変換
+
+Go言語の文字列（`string`）は中身がUTF-8のバイト列であるため、`[]byte` と `string` は互いに変換できます。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	// string -> []byte
+	str := "Hello, Go!"
+	bytes := []byte(str)
+	fmt.Printf("bytes: %v (長さ: %d)\n", bytes, len(bytes))
+
+	// []byte -> string
+	restored := string(bytes)
+	fmt.Println("restored:", restored) // Hello, Go!
+
+	// 日本語（マルチバイト文字）の場合
+	ja := "あいう"
+	jaBytes := []byte(ja)
+	fmt.Printf("日本語のバイト列: %v (バイト数: %d)\n", jaBytes, len(jaBytes)) // 1文字3バイト×3 = 9バイト
+	fmt.Println("復元:", string(jaBytes))
+}
+```
+
+##### 実行結果
+
+```text
+bytes: [72 101 108 108 111 44 32 71 111 33] (長さ: 10)
+restored: Hello, Go!
+日本語のバイト列: [227 129 130 227 129 132 227 129 134] (バイト数: 9)
+復元: あいう
+```
+
+---
+
+#### 3. バイト配列の操作（`bytes` パッケージ）
+
+文字列を操作するときに `strings` パッケージを使うように、バイト配列を操作するときは標準ライブラリの `bytes` パッケージを使います。
+
+```go
+package main
+
+import (
+	"bytes"
+	"fmt"
+)
+
+func main() {
+	b1 := []byte("apple")
+	b2 := []byte("apple")
+	b3 := []byte("banana")
+
+	// 比較（Equal）
+	fmt.Println("b1 == b2?", bytes.Equal(b1, b2)) // true
+	fmt.Println("b1 == b3?", bytes.Equal(b1, b3)) // false
+
+	// 置換（ReplaceAll）
+	msg := []byte("Hello World")
+	replaced := bytes.ReplaceAll(msg, []byte("World"), []byte("Go"))
+	fmt.Println("置換後:", string(replaced)) // Hello Go
+
+	// 結合（Join）
+	parts := [][]byte{[]byte("Go"), []byte("lang")}
+	joined := bytes.Join(parts, []byte("-"))
+	fmt.Println("結合後:", string(joined)) // Go-lang
+}
+```
+
+---
+
+#### 4. 押さえておきたいポイント
+
+* **`string` との大きな違い（可変か不変か）**
+  * `string` は\*\*イミュータブル（不変）\*\*なため、1文字だけ書き換えることはできません。
+  * `[]byte` は\*\*ミュータブル（可変）\*\*なため、`b[0] = 'h'` のように要素を直接書き換えることができます。
+* **日本語の長さ（`len`）に注意** UTF-8では、半角英数字は1バイトですが、日本語（ひらがな・漢字など）は1文字あたり3バイト（絵文字などは4バイト）になります。そのため、`len([]byte("あ"))` は `1` ではなく `3` を返します。
+* **入出力（I/O）の基本型** ファイル読み込み（`os.ReadFile`）やHTTPレスポンスの本文（`io.ReadAll`）など、外部とデータをやり取りする際の標準的な形式として `[]byte` が使われます。
+
 ## 1-5 関数で処理をまとめよう
