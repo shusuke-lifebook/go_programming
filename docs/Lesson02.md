@@ -164,8 +164,217 @@ func main() {
 * **変数のスコープを最小限にできる** エラーチェック（`if err := ...; err != nil`）やマップの存在確認（`if v, ok := m[key]; ok`）などで一時的に使う変数が外に漏れないため、コードがすっきりし、バグを防ぎやすくなります。
 * `if` 文の中で宣言した変数は、対応する `else if` や `else` ブロックの中でも使用できます。
 
-
 ## 2-2 for文で処理を繰り返し実行しよう
+
+Go言語には `while` 文や `do-while` 文がなく、**繰り返し処理はすべて `for` 文**で記述します。シンプルで柔軟な構文が特徴です。
+
+---
+
+### 2-2-1 for文による繰り返し処理を作ろう
+
+Go言語の `for` 文も `if` 文と同様に、**丸括弧 `()` は不要**で、**波括弧 `{}` は必須**です。
+
+#### 基本構文
+
+```go
+for 初期化文; 条件式; 後処理文 {
+	// 繰り返す処理
+}
+```
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	for i := 0; i < 5; i++ {
+		fmt.Println("カウント:", i)
+	}
+}
+```
+
+#### 実行結果
+
+```text
+カウント: 0
+カウント: 1
+カウント: 2
+カウント: 3
+カウント: 4
+```
+
+#### ポイント
+
+* 初期化文で宣言した変数 `i` のスコープは、`for` ブロック内のみです。
+
+---
+
+### 2-2-2 continue文で次の繰り返しに進む処理を作ろう
+
+`continue` 文を使うと、**それ以降の処理をスキップして次のループ（繰り返し）へ進む**ことができます。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	for i := 1; i <= 5; i++ {
+		// 偶数のときはスキップして次の繰り返しへ
+		if i%2 == 0 {
+			continue
+		}
+		fmt.Println("奇数:", i)
+	}
+}
+```
+
+#### 実行結果
+
+```text
+奇数: 1
+奇数: 3
+奇数: 5
+```
+
+---
+
+### 2-2-3 break文で繰り返しを途中で抜けよう
+
+`break` 文を使うと、**条件を満たした時点で `for` ループ自体を強制的に終了**して抜けることができます。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	for i := 1; i <= 10; i++ {
+		if i == 5 {
+			fmt.Println("5に到達したので終了します")
+			break
+		}
+		fmt.Println("現在の値:", i)
+	}
+}
+```
+
+#### 実行結果
+
+```text
+現在の値: 1
+現在の値: 2
+現在の値: 3
+現在の値: 4
+5に到達したので終了します
+```
+
+---
+
+### 2-2-4 for文の省略記法を使おう
+
+Go言語の `for` 文は、初期化文・条件式・後処理文をすべて省略できます。これにより、他言語の `while` 文や無限ループと同じ処理を記述できます。
+
+#### 1. 条件式のみを書く（`while` 文のような使い方）
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	count := 0
+	for count < 3 {
+		fmt.Println("count:", count)
+		count++
+	}
+}
+```
+
+#### 2. 条件をすべて省略する（無限ループ）
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	count := 0
+	for {
+		fmt.Println("ループ:", count)
+		count++
+		if count >= 3 {
+			break // 必ず抜ける条件を用意する
+		}
+	}
+}
+```
+
+---
+
+### 2-2-5 rangeで繰り返しの処理を簡単に書こう
+
+スライス・配列・マップ・文字列などの要素を順番に取り出して処理する場合は、`range` を使うと非常に簡潔に書けます。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	// 1. スライス / 配列のループ
+	fruits := []string{"Apple", "Banana", "Cherry"}
+	for i, v := range fruits {
+		fmt.Printf("[%d] %s\n", i, v)
+	}
+
+	// 値だけが必要な場合はインデックスを _（ブランク識別子）にする
+	for _, v := range fruits {
+		fmt.Println("果物:", v)
+	}
+
+	// 2. マップのループ
+	scores := map[string]int{"Alice": 85, "Bob": 92}
+	for name, score := range scores {
+		fmt.Printf("%s: %d点\n", name, score)
+	}
+
+	// 3. 文字列のループ（1文字ずつ rune として取り出される）
+	for i, r := range "Go言語" {
+		fmt.Printf("位置 %d: %c\n", i, r)
+	}
+}
+```
+
+#### 実行結果（例）
+
+```text
+[0] Apple
+[1] Banana
+[2] Cherry
+果物: Apple
+果物: Banana
+果物: Cherry
+Alice: 85点
+Bob: 92点
+位置 0: G
+位置 1: o
+位置 2: 言
+位置 5: 語
+```
+
+#### ポイント
+
+* 文字列を `range` でループした場合、インデックス `i` はバイト位置、`r` は Unicode 文字（`rune`）になります。
 
 ## 2-3 swith文で条件に応じた処理を実行しよう
 
