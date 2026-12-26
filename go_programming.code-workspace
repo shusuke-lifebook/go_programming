@@ -17,7 +17,7 @@
 		},
 	],
 	"settings": {
-		"go.useLanguageServer": true,
+		// "go.useLanguageServer": true,
 		"terminal.integrated.env.linux": {
 			"GO111MODULE": "on",
 			"PATH": "${env:HOME}/.local/share/mise/shims:${env:PATH}"

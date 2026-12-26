@@ -4,7 +4,7 @@
   // ============================================================
 
   // Go 言語サーバーを有効化（gopls）
-  "go.useLanguageServer": true,
+  // "go.useLanguageServer": true,
 
   "gopls": {
     // 補完候補にプレースホルダーを含める（関数の引数など）
