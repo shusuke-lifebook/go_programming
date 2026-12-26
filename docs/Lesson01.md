@@ -1167,3 +1167,139 @@ Carol: 78点
 * **`nil` マップへの書き込みは panic** `var m map[string]int` のように宣言しただけの状態（`nil`）で `m["key"] = 1` と書き込むと、実行時エラー（panic）になります。必ず `make` かリテラルで初期化してから使います。
 
 ## 1-5 関数で処理をまとめよう
+- 関数とはひとまとまりの処理に名前をつけ何度も呼び出せるようにしたもの。
+- 独自の関数を定義することができる
+
+### 1-5-1 関数の基本をしろう
+
+関数（Function）は、**特定の処理をひとつにまとめて名前を付け、再利用できるようにしたもの**です。Go言語では `func` キーワードを使って関数を定義します。
+
+---
+
+#### 1. 関数の定義と呼び出し
+
+基本的な構文は `func 関数名(引数名 型) 戻り値の型 { 処理 }` です。
+
+```go
+package main
+
+import "fmt"
+
+// 引数なし・戻り値なし
+func sayHello() {
+	fmt.Println("Hello, Go!")
+}
+
+// 引数あり・戻り値あり
+func add(a int, b int) int {
+	return a + b
+}
+
+// 同じ型の引数が続く場合は、型をまとめて記述できる
+func multiply(a, b int) int {
+	return a * b
+}
+
+func main() {
+	sayHello()
+
+	sum := add(3, 5)
+	fmt.Println("3 + 5 =", sum) // 8
+
+	prod := multiply(4, 6)
+	fmt.Println("4 * 6 =", prod) // 24
+}
+```
+
+---
+
+#### 2. 複数の戻り値
+
+Go言語の関数は、**複数の値を同時に返す**ことができます。実務では「処理結果とエラー（`error`）」の2つを返すパターンが非常に頻繁に使われます。
+
+```go
+package main
+
+import "fmt"
+
+// 商と余りの2つを返す関数
+func divide(a, b int) (int, int) {
+	q := a / b
+	r := a % b
+	return q, r
+}
+
+func main() {
+	// 2つの戻り値をそれぞれ受け取る
+	q, r := divide(10, 3)
+	fmt.Printf("商: %d, 余り: %d\n", q, r) // 商: 3, 余り: 1
+
+	// 使わない戻り値はブランク識別子 _ で受け取って破棄する
+	onlyQ, _ := divide(10, 3)
+	fmt.Println("商のみ:", onlyQ) // 3
+}
+```
+
+---
+
+#### 3. 名前付き戻り値（Named Return Values）
+
+戻り値に名前を付けておくことで、`return` だけでその変数の値を返すこと（裸の return / Naked Return）ができます。
+
+```go
+package main
+
+import "fmt"
+
+// 戻り値に名前 (area, perimeter) と型を指定
+func rectMetrics(width, height int) (area int, perimeter int) {
+	area = width * height
+	perimeter = 2 * (width + height)
+	return // area と perimeter がそのまま返される
+}
+
+func main() {
+	a, p := rectMetrics(5, 3)
+	fmt.Printf("面積: %d, 周囲長: %d\n", a, p) // 面積: 15, 周囲長: 16
+}
+```
+
+---
+
+#### 4. 可変長引数（Variadic Functions）
+
+引数の数が決まっていない場合は、型の前に `...` を付けることで可変長引数として受け取れます。関数内ではスライスとして扱われます。
+
+```go
+package main
+
+import "fmt"
+
+// 任意の数の int を受け取って合計する
+func sumAll(nums ...int) int {
+	total := 0
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+
+func main() {
+	fmt.Println(sumAll(1, 2, 3))       // 6
+	fmt.Println(sumAll(10, 20, 30, 40)) // 100
+
+	// スライスを展開して渡す場合は後ろに ... を付ける
+	slice := []int{5, 10, 15}
+	fmt.Println(sumAll(slice...)) // 30
+}
+```
+
+---
+
+#### 5. 押さえておきたいポイント
+
+* **可視性（スコープ）は先頭の1文字で決まる**
+  * 大文字で始まる関数名（例：`Add`）：他のパッケージからも呼び出せる（公開 / Exported）。
+  * 小文字で始まる関数名（例：`add`）：同じパッケージ内からのみ呼び出せる（非公開 / Unexported）。
+* **オーバーロード（多重定義）はない** 他の言語のように「同じ関数名で引数の型や数だけが異なる関数」を定義することはできません。
+* **値渡しが基本** 引数として渡された値は原則コピーされます。関数内で元の変数を直接書き換えたい場合はポインタ（`*型`）を使用します（スライスやマップは参照型のためそのまま変更が反映されます）。
