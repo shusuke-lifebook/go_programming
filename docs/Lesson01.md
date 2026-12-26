@@ -1035,4 +1035,135 @@ func main() {
 * **日本語の長さ（`len`）に注意** UTF-8では、半角英数字は1バイトですが、日本語（ひらがな・漢字など）は1文字あたり3バイト（絵文字などは4バイト）になります。そのため、`len([]byte("あ"))` は `1` ではなく `3` を返します。
 * **入出力（I/O）の基本型** ファイル読み込み（`os.ReadFile`）やHTTPレスポンスの本文（`io.ReadAll`）など、外部とデータをやり取りする際の標準的な形式として `[]byte` が使われます。
 
+#### 1-4-4 マップ(Map)の基本を学ぼう
+
+マップ（Map）は、**「キー（Key）」と「値（Value）」のペアでデータを管理する**ためのデータ構造です。他の言語では「辞書（Dictionary）」や「連想配列」「ハッシュ」と呼ばれることもあります。
+
+キーを指定することで、対応する値に高速にアクセスできるのが特徴です。
+
+---
+
+#### 1. マップの宣言と初期化
+
+マップは `map[キーの型]値の型` の形式で宣言します。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	// 1. 宣言のみ（ゼロ値は nil）
+	// ※ nil のマップには値を追加できないため注意
+	var m1 map[string]int
+	fmt.Println("m1:", m1, "is nil?", m1 == nil) // map[] is nil? true
+
+	// 2. make関数で初期化して作成（空のマップ）
+	m2 := make(map[string]int)
+	m2["apple"] = 100
+	fmt.Println("m2:", m2) // map[apple:100]
+
+	// 3. マップリテラルで初期値を指定して作成
+	m3 := map[string]int{
+		"apple":  100,
+		"banana": 200,
+		"cherry": 300, // 最後の行にもカンマが必要
+	}
+	fmt.Println("m3:", m3) // map[apple:100 banana:200 cherry:300]
+}
+```
+
+---
+
+#### 2. 要素の追加・更新・取得・削除
+
+マップの要素には、キー `[key]` を指定してアクセスします。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	prices := map[string]int{
+		"apple":  100,
+		"banana": 200,
+	}
+
+	// 追加（存在しないキーを指定）
+	prices["orange"] = 150
+
+	// 更新（既存のキーを指定）
+	prices["apple"] = 120
+
+	// 取得
+	fmt.Println("appleの価格:", prices["apple"]) // 120
+
+	// 存在確認付きの取得（カンマ・OKイディオム）
+	val, ok := prices["grape"]
+	if ok {
+		fmt.Println("grapeの価格:", val)
+	} else {
+		fmt.Println("grapeは存在しません（取得値:", val, "）") // 0 が返る
+	}
+
+	// 削除（組み込みの delete 関数）
+	delete(prices, "banana")
+	fmt.Println("削除後:", prices) // map[apple:120 orange:150]
+
+	// 要素数の取得
+	fmt.Println("要素数:", len(prices)) // 2
+}
+```
+
+---
+
+#### 3. マップの繰り返し処理（for / range）
+
+マップの全要素を順番に処理する場合は、`for` ループと `range` を使います。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	scores := map[string]int{
+		"Alice": 85,
+		"Bob":   92,
+		"Carol": 78,
+	}
+
+	// キーと値の両方を取得
+	for name, score := range scores {
+		fmt.Printf("%s: %d点\n", name, score)
+	}
+
+	// キーだけが必要な場合
+	for name := range scores {
+		fmt.Println("名前:", name)
+	}
+}
+```
+
+##### 実行結果（例）
+
+```text
+Alice: 85点
+Bob: 92点
+Carol: 78点
+名前: Alice
+名前: Bob
+名前: Carol
+```
+
+---
+
+#### 4. 押さえておきたいポイント
+
+* **キーの存在確認には 2つ目の戻り値 `ok` を使う** 存在しないキーにアクセスしてもエラーにはならず、値の型の**ゼロ値**（`int` なら `0`、`string` なら `""`）が返ります。「値が本当に `0` なのか」「キーが存在しないのか」を区別するには、必ず `v, ok := m[key]` の形式で確認します。
+* **反復処理の順序は保証されない** `for range` でマップをループする際、取り出される順序は毎回ランダムになります。特定の順序で処理したい場合は、キーをスライスに集めてソートしてからアクセスします。
+* **参照型である** スライスと同様にマップも参照型です。別の変数に代入したり関数に渡したりした際、要素を変更すると元のマップにも反映されます。
+* **`nil` マップへの書き込みは panic** `var m map[string]int` のように宣言しただけの状態（`nil`）で `m["key"] = 1` と書き込むと、実行時エラー（panic）になります。必ず `make` かリテラルで初期化してから使います。
+
 ## 1-5 関数で処理をまとめよう
