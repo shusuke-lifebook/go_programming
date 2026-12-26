@@ -567,6 +567,130 @@ false || false = false
   fmt.Println(isAdult) // true
   ```
 
+### 1-3-4 データ型を変換してみよう
+
+Go言語は静的型付け言語であり、異なるデータ型同士の**暗黙の型変換（自動変換）は行われません**。別の型として扱いたい場合は、明示的に変換（キャスト）する必要があります。
+
+---
+
+#### 1. 数値のcast
+
+数値型同士（例：`int` と `float64`、`int` と `int64` など）を変換する場合は、`変換したい型(値)` の形式で記述します。
+
+##### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var i int = 42
+	var f float64 = 3.9
+
+	// int から float64 への変換
+	iToF := float64(i)
+	fmt.Printf("int -> float64: %v (%T)\n", iToF, iToF)
+
+	// float64 から int への変換（小数点以下は切り捨て）
+	fToI := int(f)
+	fmt.Printf("float64 -> int: %v (%T)\n", fToI, fToI)
+
+	// 異なる数値型同士の計算
+	// sum := i + f // コンパイルエラー
+	sum := float64(i) + f
+	fmt.Printf("計算結果: %v (%T)\n", sum, sum)
+
+	// int から int64 への変換（同じ整数でも型が異なれば変換が必要）
+	var i64 int64 = int64(i)
+	fmt.Printf("int -> int64: %v (%T)\n", i64, i64)
+}
+```
+
+##### 実行結果
+
+```text
+int -> float64: 42 (float64)
+float64 -> int: 3 (int)
+計算結果: 45.9 (float64)
+int -> int64: 42 (int64)
+```
+
+##### ポイント
+
+* **小数点以下の切り捨て**：`float64` から `int` に変換すると、四捨五入ではなく小数点以下が**切り捨て**られます。
+* **オーバーフローに注意**：大きな範囲を持つ型（例：`int64`）から小さな範囲の型（例：`int8`）へ変換する際、値が収まりきらないと意図しない数値（オーバーフロー）になるため注意が必要です。
+
+---
+
+#### 2. 文字列のcast
+
+Go言語では、`string(数値)` とすると文字コード（Unicodeコードポイント）として扱われてしまうため、**数値と文字列を相互に変換する場合は標準パッケージの `strconv` を使うのが基本**です。
+
+##### サンプルコード
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func main() {
+	// --- 数値から文字列への変換 ---
+	num := 123
+	str1 := strconv.Itoa(num) // int -> string
+	fmt.Printf("int -> string: %q (%T)\n", str1, str1)
+
+	// 【注意】string(num) は数値の文字化ではなく文字コード変換になる
+	fmt.Println("string(65):", string(65)) // "A" になる
+
+	// --- 文字列から数値への変換 ---
+	strNum := "456"
+	n, err := strconv.Atoi(strNum) // string -> int
+	if err != nil {
+		fmt.Println("変換エラー:", err)
+	} else {
+		fmt.Printf("string -> int: %d (%T)\n", n, n)
+	}
+
+	// --- 浮動小数点数（float64）と文字列の変換 ---
+	fStr := "3.14"
+	f, err := strconv.ParseFloat(fStr, 64)
+	if err == nil {
+		fmt.Printf("string -> float64: %v (%T)\n", f, f)
+	}
+
+	// float64 -> string（'f': 指数表記にしない, 2: 小数点以下2桁, 64: float64）
+	fToStr := strconv.FormatFloat(3.14159, 'f', 2, 64)
+	fmt.Printf("float64 -> string: %q (%T)\n", fToStr, fToStr)
+}
+```
+
+##### 実行結果
+
+```text
+int -> string: "123" (string)
+string(65): A
+string -> int: 456 (int)
+string -> float64: 3.14 (float64)
+float64 -> string: "3.14" (string)
+```
+
+##### よく使う `strconv` 関数まとめ
+
+| 変換の方向           | 関数                                  | 備考                              |
+| :------------------- | :------------------------------------ | :-------------------------------- |
+| `int` → `string`     | `strconv.Itoa(i)`                     | 最も手軽に使える                  |
+| `string` → `int`     | `strconv.Atoi(s)`                     | 戻り値は `(int, error)` の2つ     |
+| `string` → `float64` | `strconv.ParseFloat(s, 64)`           | 戻り値は `(float64, error)` の2つ |
+| `float64` → `string` | `strconv.FormatFloat(f, 'f', -1, 64)` | 桁数などのフォーマット指定が可能  |
+
+##### ポイント
+
+* **エラーハンドリング**：文字列を数値に変換する際、`"abc"` のように変換できない文字列が渡される可能性があるため、`strconv.Atoi` などは戻り値として `error` も返します。必ず `err != nil` のチェックを行う習慣をつけましょう。
+
 
 ## 1-4 データの構造のしくみを学ぼう
 
