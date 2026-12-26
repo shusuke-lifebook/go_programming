@@ -1417,3 +1417,105 @@ func main() {
   * コールバック関数やミドルウェアの作成（HTTPハンドラのラップなど）
   * 連番やIDを生成するジェネレーター
   * `defer` 文と組み合わせて処理の終了時に値を参照するケース
+
+### 1-5-3 可変引数を使ってみよう
+
+可変引数（可変長引数 / Variadic Parameters）は、**関数に渡す引数の数が決まっていない（0個以上いくつでも渡せる）場合に使うしくみ**です。
+
+代表例として、普段よく使う `fmt.Println(a ...any)` も可変引数を使って実装されています。
+
+---
+
+#### 1. 基本的な書き方と呼び出し
+
+引数の型の前に `...` を付けるだけで可変引数になります。**関数の中では、その型のスライス（`[]型`）として扱われます。**
+
+```go
+package main
+
+import "fmt"
+
+// int型の値をいくつでも受け取れる関数
+func sum(nums ...int) int {
+	total := 0
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+
+func main() {
+	// 引数は 0 個でもOK
+	fmt.Println("0個:", sum())               // 0
+	fmt.Println("2個:", sum(10, 20))         // 30
+	fmt.Println("5個:", sum(1, 2, 3, 4, 5))  // 15
+}
+```
+
+---
+
+#### 2. 通常の引数と組み合わせる
+
+通常の引数と可変引数を組み合わせることもできます。ただし、**可変引数は必ず引数リストの一番最後**に配置する必要があります。
+
+```go
+package main
+
+import "fmt"
+
+// prefix は通常の引数、names が可変引数（最後に置く）
+func greetAll(prefix string, names ...string) {
+	for _, name := range names {
+		fmt.Printf("%s, %s!\n", prefix, name)
+	}
+}
+
+func main() {
+	greetAll("Hello", "Alice", "Bob", "Carol")
+}
+```
+
+##### 実行結果
+
+```text
+Hello, Alice!
+Hello, Bob!
+Hello, Carol!
+```
+
+---
+
+#### 3. スライスを可変引数として展開して渡す
+
+すでにスライスとして持っている値を可変引数の関数に渡したい場合は、**変数名の後ろに `...` を付けて展開**します。
+
+```go
+package main
+
+import "fmt"
+
+func sum(nums ...int) int {
+	total := 0
+	for _, n := range nums {
+		total += n
+	}
+	return total
+}
+
+func main() {
+	scores := []int{80, 90, 75, 100}
+
+	// スライスの後ろに ... を付けて渡す
+	total := sum(scores...)
+	fmt.Println("合計点:", total) // 345
+}
+```
+
+---
+
+#### 4. 押さえておきたいポイント
+
+* **関数内ではスライスとして扱われる** `nums ...int` は関数内では `[]int` とまったく同じように `len(nums)` や `for range` で操作できます。
+* **可変引数は1つの関数につき1つまで（末尾のみ）** `func example(a ...int, b string)` のように途中に置いたり、`func example(a ...int, b ...string)` のように複数指定したりするとコンパイルエラーになります。
+* **引数が0個のときは `nil` スライスになる** `sum()` のように何も渡さずに呼び出した場合、関数内の `nums` は `nil`（長さ0のスライス）になります。`for range` は `nil` スライスでもエラーなく0回ループして終了します。
+* **`any`（`interface{}`）と組み合わせる** `func printAll(values ...any)` のようにすれば、型を問わずにさまざまな値をまとめて受け取る関数も作れます（`fmt.Println` と同じ仕組みです）。
