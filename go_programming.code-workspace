@@ -1,0 +1,37 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "docs",
+			"name": "docs"
+		},
+		{
+			"path": "lesson1",
+			"name": "lesson1"
+		}
+	],
+	"settings": {
+		"go.useLanguageServer": true,
+		"terminal.integrated.env.linux": {
+			"GO111MODULE": "on",
+			"PATH": "${env:HOME}/.local/share/mise/shims:${env:PATH}"
+		},
+		"workbench.iconTheme": "vscode-icons",
+		"workbench.colorTheme": "Monokai",
+		"github.copilot.enable": {
+			"*": true,
+			"plaintext": false,
+			"markdown": true,
+			"yaml": true,
+			"json": true,
+			"php": true,
+			"go": true,
+			"typescript": true,
+			"rust": true
+		},
+		"remote.autoForwardPorts": false,
+		"remote.WSL.fileWatcher.polling": true
+	}
+}
