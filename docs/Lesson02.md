@@ -732,4 +732,106 @@ func main() {
 
 ## 2-6 エラーハンドリングしよう
 
+Go言語には、他の多くの言語（JavaやPythonなど）にあるような **`try-catch` による例外処理の仕組みがありません**。その代わりに、**関数の戻り値として `error` 型を返し、呼び出し元で明示的にチェックする**というシンプルな設計になっています。
+
+---
+
+### 2-6-1 Goでエラーハンドリングをしよう
+
+Go言語では、処理に失敗する可能性のある関数は最後の戻り値として `error` 型を返します。エラーがなかった場合は `nil`、エラーが発生した場合は具体的なエラー内容が返ります。
+
+#### 1. 基本のエラーチェック（`if err != nil`）
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func main() {
+	// 文字列を整数に変換する（失敗する可能性がある）
+	num, err := strconv.Atoi("abc")
+	if err != nil {
+		// エラーが発生したときの処理
+		fmt.Println("変換エラー:", err)
+		return
+	}
+
+	// エラーがなかった場合のみここに到達する
+	fmt.Println("変換成功:", num)
+}
+```
+
+##### 実行結果
+
+```text
+変換エラー: strconv.Atoi: parsing "abc": invalid syntax
+```
+
+---
+
+#### 2. 自作関数でエラーを返す（`errors.New` / `fmt.Errorf`）
+
+自分で定義した関数からエラーを返す場合は、標準ライブラリの `errors.New` または `fmt.Errorf` を使ってエラー値を作成します。
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+// 割り算を行う関数（0除算の場合はエラーを返す）
+func divide(a, b int) (int, error) {
+	if b == 0 {
+		// 固定メッセージのエラーを作成
+		return 0, errors.New("0で割ることはできません")
+	}
+	return a / b, nil // 成功時は error に nil を返す
+}
+
+// ユーザー年齢のバリデーション（値を埋め込んでエラーを返す）
+func checkAge(age int) error {
+	if age < 0 {
+		// フォーマットを指定してエラーを作成
+		return fmt.Errorf("不正な年齢が指定されました: %d", age)
+	}
+	return nil
+}
+
+func main() {
+	// divide の呼び出し
+	result, err := divide(10, 0)
+	if err != nil {
+		fmt.Println("divideエラー:", err)
+	} else {
+		fmt.Println("結果:", result)
+	}
+
+	// checkAge の呼び出し
+	if err := checkAge(-5); err != nil {
+		fmt.Println("checkAgeエラー:", err)
+	}
+}
+```
+
+##### 実行結果
+
+```text
+divideエラー: 0で割ることはできません
+checkAgeエラー: 不正な年齢が指定されました: -5
+```
+
+---
+
+#### 3. 押さえておきたいポイント
+
+* **エラーを無視しない** `num, _ := strconv.Atoi("abc")` のようにブランク識別子 `_` でエラーを握りつぶすのは、特別な理由がない限り避けるのが基本です。必ず `if err != nil` でチェックする習慣をつけましょう。
+* **エラーメッセージは小文字で始め、句読点を付けない** Go言語の慣習として、エラーメッセージは他のエラーと連結して表示することが多いため、先頭を小文字にし、末尾に `.`（ピリオド）や `。` を付けないのが一般的です（英語の場合）。
+* **エラーのラップ（`%w`）** `fmt.Errorf("読み込みに失敗しました: %w", err)` のように `%w` を使うと、元のエラー情報を保持したまま新しいメッセージを追加して呼び出し元に返すことができます。
+* **正常系をネストさせない（早期リターン）** `if err != nil { return ... }` のようにエラー時にすぐ関数を抜ける書き方を徹底すると、正常な処理がインデントの浅い位置に並び、コードが非常に読みやすくなります。
+
 ## 2-7 panicとrecover
