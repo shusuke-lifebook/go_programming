@@ -376,7 +376,141 @@ Bob: 92点
 
 * 文字列を `range` でループした場合、インデックス `i` はバイト位置、`r` は Unicode 文字（`rune`）になります。
 
-## 2-3 swith文で条件に応じた処理を実行しよう
+## 2-3 switch文で条件に応じた処理を実行しよう
+
+`switch` 文は、**1つの値や複数の条件に応じて処理を分かりやすく分岐させる**ための構文です。`if ... else if ... else` が長くなる場合に、`switch` を使うとコードの見通しが良くなります。
+
+---
+
+### 2-3-1 switch文で条件ごとの処理を作ろう
+
+Go言語の `switch` 文には、\*\*`case` の末尾に `break` を書く必要がない（自動で抜ける）\*\*という大きな特徴があります。
+
+#### 基本構文
+
+```go
+switch 評価する値 {
+case 値1:
+	// 値1に一致したときの処理
+case 値2, 値3:
+	// カンマ区切りで複数の値を指定できる
+default:
+	// どの case にも一致しなかったときの処理
+}
+```
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	day := "Saturday"
+
+	switch day {
+	case "Monday":
+		fmt.Println("週の始まりです")
+	case "Friday":
+		fmt.Println("週末が近いです")
+	case "Saturday", "Sunday":
+		fmt.Println("休日です")
+	default:
+		fmt.Println("平日です")
+	}
+}
+```
+
+#### 実行結果
+
+```text
+休日です
+```
+
+#### ポイント
+
+* **自動で `break` される**：他の言語のように次の `case` に処理が流れ落ちる（フォールスルーする）ことはありません。あえて次の `case` も実行したい場合のみ、末尾に `fallthrough` キーワードを書きます。
+* **複数値の一致**：`case "Saturday", "Sunday":` のようにカンマで区切ることで、複数の値を1つの `case` にまとめられます。
+
+---
+
+### 2-3-2 変数宣言とswitch文をまとめて書こう
+
+`if` 文と同様に、`switch` 文でも条件の前に\*\*簡易文（変数の宣言や関数の呼び出し）\*\*を記述できます。簡易文と評価する値はセミコロン `;` で区切ります。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"fmt"
+	"runtime"
+)
+
+func main() {
+	// os という変数を switch 文の中だけで使う
+	switch os := runtime.GOOS; os {
+	case "darwin":
+		fmt.Println("macOS で実行中です")
+	case "linux":
+		fmt.Println("Linux で実行中です")
+	case "windows":
+		fmt.Println("Windows で実行中です")
+	default:
+		fmt.Printf("その他のOS: %s\n", os)
+	}
+
+	// ここでは os はスコープ外のため参照できない（コンパイルエラー）
+	// fmt.Println(os)
+}
+```
+
+#### ポイント
+
+* 一時的にしか使わない変数のスコープを `switch` ブロック内に限定できるため、コードがすっきりし、意図しない変数の再利用を防げます。
+
+---
+
+### 2-3-3 条件式を書かないswitch文を作ろう
+
+Go言語の `switch` 文は、評価する値を省略して **`switch { ... }`** と書くことができます。この場合、`switch true { ... }` と同じ意味になり、各 `case` に自由な条件式を記述できます。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	score := 82
+
+	// switch の後ろに条件式を書かない
+	switch {
+	case score >= 90:
+		fmt.Println("評価: S")
+	case score >= 80:
+		fmt.Println("評価: A")
+	case score >= 70:
+		fmt.Println("評価: B")
+	default:
+		fmt.Println("評価: C")
+	}
+}
+```
+
+#### 実行結果
+
+```text
+評価: A
+```
+
+#### ポイント
+
+* **長い `if ... else if ... else` の代替になる** 条件式が上から順番に評価され、最初に `true` になった `case` だけが実行されます。複雑な条件分岐を見やすく整理したいときに非常に便利です。
+
 
 ## 2-4 defer文で処理を遅らせて実行しよう
 
