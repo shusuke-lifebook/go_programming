@@ -211,6 +211,118 @@ func main() {
 
 ## 4-2 構造体の埋め込みをしよう
 
+Go言語にはクラス継承（`extends`）の仕組みがありませんが、\*\*「構造体の埋め込み（Embedding）」\*\*を使うことで、別の構造体が持つフィールドやメソッドをそのまま再利用し、機能を引き継いだような振る舞いを実現できます。
+
+---
+
+### 4-2-1 構造体の中に構造体を埋め込もう
+
+構造体の定義の中に、**フィールド名を付けずに型名だけ**を書くと、その構造体が埋め込まれます（匿名フィールド）。
+
+埋め込まれた構造体のフィールドやメソッドには、**外側の構造体から直接ドット `.` でアクセス**できます。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+// ベースとなる構造体
+type User struct {
+	Name string
+	Age  int
+}
+
+// User に紐づくメソッド
+func (u User) Greet() {
+	fmt.Printf("こんにちは、%s（%d歳）です。\n", u.Name, u.Age)
+}
+
+// User を埋め込んだ Admin 構造体
+type Admin struct {
+	User        // フィールド名を書かずに型名だけを書く（埋め込み）
+	Role string // Admin 独自のフィールド
+}
+
+func main() {
+	// 初期化するときは、埋め込んだ型名 (User) を指定する
+	admin := Admin{
+		User: User{
+			Name: "Alice",
+			Age:  30,
+		},
+		Role: "SuperAdmin",
+	}
+
+	// admin.User.Name ではなく、直接 admin.Name でアクセスできる
+	fmt.Println("名前:", admin.Name)
+	fmt.Println("権限:", admin.Role)
+
+	// 埋め込まれた User のメソッドも直接呼び出せる
+	admin.Greet()
+}
+```
+
+#### 実行結果
+
+```text
+名前: Alice
+権限: SuperAdmin
+こんにちは、Alice（30歳）です。
+```
+
+---
+
+#### メソッドの上書き（シャドーイング）
+
+外側の構造体に**同じ名前のメソッド**を定義すると、外側のメソッドが優先して呼び出されます。埋め込んだ側のメソッドを明示的に呼びたい場合は、`admin.User.Greet()` のように型名を経由します。
+
+```go
+package main
+
+import "fmt"
+
+type User struct {
+	Name string
+}
+
+func (u User) Greet() {
+	fmt.Printf("一般ユーザー: %s です。\n", u.Name)
+}
+
+type Admin struct {
+	User
+}
+
+// Admin 側で同じ名前の Greet メソッドを定義
+func (a Admin) Greet() {
+	fmt.Printf("管理者: %s です。\n", a.Name)
+}
+
+func main() {
+	admin := Admin{User: User{Name: "Alice"}}
+
+	admin.Greet()      // Admin の Greet が呼ばれる
+	admin.User.Greet() // 埋め込んだ User の Greet を明示的に呼ぶ
+}
+```
+
+##### 実行結果
+
+```text
+管理者: Alice です。
+一般ユーザー: Alice です。
+```
+
+---
+
+#### ポイント
+
+* **「継承」ではなく「コンポジション（合成）」** `Admin` は `User` のサブクラスではなく、「`Admin` が `User` を持っている（has-a）」という関係です。そのため、`func f(u User)` のような引数に `Admin` をそのまま渡すことはできません（`admin.User` を渡す必要があります）。
+* **ポインタを埋め込むことも可能** `type Admin struct { *User }` のようにポインタで埋め込むこともできますが、初期化時に `User` を設定し忘れると `nil` ポインタ参照で `panic` になるため注意が必要です。
+* **インターフェースとも相性が良い** 埋め込んだ構造体が特定のインターフェースを満たしていれば、外側の構造体も自動的にそのインターフェースを満たすことになります。
+
 ## 4-3 インターフェースを使ったプログラムを作ろう
 
 ## 4-4 型アサーションとswitch typeを使う
