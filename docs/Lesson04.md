@@ -459,6 +459,123 @@ func main() {
 
 ## 4-4 型アサーションとswitch typeを使う
 
+インターフェース型（特に空のインターフェース `any` / `interface{}`）の変数にはさまざまな型の値を格納できますが、**中身を具体的な型として取り出して操作したい場合**に、「型アサーション」や「`switch type`（型スイッチ）」を使用します。
+
+---
+
+### 4-4-1 型アサーションについて学ぼう
+
+型アサーションは、インターフェース型の値に対して **`変数.(具体的な型)`** と記述し、中身の値を指定した型として取り出す仕組みです。
+
+#### 1. 基本の書き方（失敗すると panic する）
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	var i any = "Hello, Go!"
+
+	// string 型として取り出す
+	s := i.(string)
+	fmt.Println("文字列:", s)
+
+	// 実際の型と異なる型（int）を指定すると実行時に panic が発生する
+	// n := i.(int) // panic: interface conversion: interface {} is string, not int
+}
+```
+
+#### 2. 安全な書き方（カンマ・オーケー・イディオム）
+
+型が一致するかどうか分からない場合は、\*\*2つ目の戻り値 `ok`（`bool` 型）\*\*を受け取ることで、`panic` を防ぎながら安全にチェックできます。
+
+```go
+package main
+
+import "fmt"
+
+func printIfString(v any) {
+	if s, ok := v.(string); ok {
+		fmt.Printf("文字列です: %q (長さ: %d)\n", s, len(s))
+	} else {
+		fmt.Printf("文字列ではありません（実際の型: %T）\n", v)
+	}
+}
+
+func main() {
+	printIfString("Gopher")
+	printIfString(123)
+}
+```
+
+##### 実行結果
+
+```text
+文字列です: "Gopher" (長さ: 6)
+文字列ではありません（実際の型: int）
+```
+
+##### ポイント
+
+* `v, ok := i.(T)` の形式を覚えておくと、予期しない型が渡されたときでもプログラムを落とさずに処理できます。
+
+---
+
+### 4-4-2 switch typeで型ごとに処理を実行しよう
+
+格納されている可能性のある型が複数ある場合、`if` と型アサーションを何重にも書く代わりに **`switch v := i.(type)`**（型スイッチ）を使うと、型ごとの分岐を非常にすっきり記述できます。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+func checkType(i any) {
+	// i.(type) は switch 文の中でのみ使用できる特別な構文
+	switch v := i.(type) {
+	case int:
+		// この case 内では v は int 型として扱える
+		fmt.Printf("整数型 (int): %d（2倍すると %d）\n", v, v*2)
+	case string:
+		// この case 内では v は string 型として扱える
+		fmt.Printf("文字列型 (string): %q\n", v)
+	case bool:
+		fmt.Printf("論理値型 (bool): %v\n", v)
+	case nil:
+		fmt.Println("値が nil です")
+	default:
+		fmt.Printf("その他の型 (%T): %v\n", v, v)
+	}
+}
+
+func main() {
+	checkType(42)
+	checkType("Hello")
+	checkType(true)
+	checkType(nil)
+	checkType(3.14)
+}
+```
+
+#### 実行結果
+
+```text
+整数型 (int): 42（2倍すると 84）
+文字列型 (string): "Hello"
+論理値型 (bool): true
+値が nil です
+その他の型 (float64): 3.14
+```
+
+#### ポイント
+
+* **`i.(type)` は `switch` 文専用**：通常の式や `if` 文の中では使えません。
+* **各 `case` 内で型変換が済んでいる**：`case int:` のブロック内では、変数 `v` はすでに `int` 型になっているため、`v * 2` のような型固有の演算やメソッド呼び出しをそのまま行えます。
+* **複数型をまとめる場合**：`case int, float64:` のようにカンマで複数の型をまとめた場合、その `case` 内での `v` は元のインターフェース型のままになる点に注意しましょう。
+
 ## 4-5 Stringerで表示内容を変更しよう
 
 ## 4-6 カスタムエラーを作成しよう
