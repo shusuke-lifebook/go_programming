@@ -625,6 +625,111 @@ func main() {
 
 ## 2-5 ログを出力しよう
 
+Go言語でアプリケーションの動作状況やエラーを記録するには、標準ライブラリの `log` パッケージを使います。`fmt.Println` と異なり、**日時などの情報を自動で付与して出力できる**のが特徴です。
+
+---
+
+### 2-5-1 logパッケージでログを出力しよう
+
+`log` パッケージには、用途に応じていくつかの出力関数が用意されています。デフォルトでは標準エラー出力（コンソール）に出力されます。
+
+#### 主なログ出力関数
+
+| 関数 | 説明 |
+| :--- | :--- |
+| `log.Print` / `log.Println` / `log.Printf` | 日時などを付けてログを出力する（`fmt` パッケージと同様の使い方） |
+| `log.Fatal` / `log.Fatalln` / `log.Fatalf` | ログを出力した直後に `os.Exit(1)` を呼び出し、**プログラムを終了**させる |
+| `log.Panic` / `log.Panicln` / `log.Panicf` | ログを出力した直後に `panic()` を呼び出す |
+
+#### サンプルコード
+
+```go
+package main
+
+import "log"
+
+func main() {
+	// 基本的なログ出力
+	log.Println("アプリケーションを開始しました")
+
+	// フォーマットを指定したログ出力
+	user := "Alice"
+	log.Printf("ユーザー %s がログインしました\n", user)
+
+	// プレフィックスや出力形式（フラグ）のカスタマイズ
+	log.SetPrefix("[INFO] ")
+	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
+	log.Println("カスタマイズされたログ出力")
+
+	// 致命的なエラー時にログを出して終了する例
+	// log.Fatal("設定ファイルが見つかりません。終了します。")
+}
+```
+
+#### 実行結果（例）
+
+```text
+2026/12/28 14:17:00 アプリケーションを開始しました
+2026/12/28 14:17:00 ユーザー Alice がログインしました
+[INFO] 2026/12/28 14:17:00 main.go:16: カスタマイズされたログ出力
+```
+
+#### ポイント
+
+* **`log.Fatal` に注意**：`log.Fatal` は `os.Exit(1)` を呼ぶため、**`defer` で予約した処理は実行されずに終了**します。通常の関数内でのエラー処理には使わず、`main` 関数での起動時エラーなどに限定して使うのが基本です。
+
+---
+
+### 2-5-2 ログをファイルに書き込もう
+
+`log.SetOutput` を使うと、ログの出力先をコンソールからファイル（や任意の `io.Writer`）に切り替えることができます。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"io"
+	"log"
+	"os"
+)
+
+func main() {
+	// ログファイルを開く（なければ作成、追記モード、書き込み権限）
+	file, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	if err != nil {
+		log.Fatalf("ログファイルを開けませんでした: %v", err)
+	}
+	// 関数終了時にファイルを確実に閉じる
+	defer file.Close()
+
+	// パターン1: ファイルのみにログを出力する
+	// log.SetOutput(file)
+
+	// パターン2: 標準出力とファイルの両方に同時に出力する
+	multiWriter := io.MultiWriter(os.Stdout, file)
+	log.SetOutput(multiWriter)
+
+	// いつも通り log パッケージの関数を呼ぶだけでファイルに書き込まれる
+	log.Println("サーバーを起動しました")
+	log.Println("処理が正常に完了しました")
+}
+```
+
+#### `os.OpenFile` のフラグ解説
+
+| フラグ | 意味 |
+| :--- | :--- |
+| `os.O_CREATE` | ファイルが存在しない場合は新しく作成する |
+| `os.O_WRONLY` | 書き込み専用で開く |
+| `os.O_APPEND` | 既存のファイル内容を消さず、末尾に追記する |
+
+#### ポイント
+
+* **`io.MultiWriter` が便利**：開発中はコンソールでもログを確認しつつ、ファイルにも残しておきたい場合、`io.MultiWriter(os.Stdout, file)` を `log.SetOutput` に渡すと一括で出力できて便利です。
+* **閉じ忘れ防止**：ファイルを開いた直後に `defer file.Close()` を書くのを忘れないようにしましょう。
+
 ## 2-6 エラーハンドリングしよう
 
 ## 2-7 panicとrecover
