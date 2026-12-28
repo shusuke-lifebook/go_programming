@@ -325,6 +325,138 @@ func main() {
 
 ## 4-3 インターフェースを使ったプログラムを作ろう
 
+インターフェース（`interface`）は、**「この型はどのようなメソッドを持っているべきか」という振る舞いのルール（設計図）を定義するための仕組み**です。異なる構造体であっても、同じインターフェースを満たしていれば同じように扱うことができます。
+
+---
+
+### 4-3-1 インターフェースを作成しよう
+
+`type インターフェース名 interface { メソッド名(引数) 戻り値 }` という構文で定義します。メソッドの中身（実装）は書かず、**名前・引数・戻り値の型（シグネチャ）のみ**を定義します。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+// Speaker インターフェースの定義
+// Speak() string メソッドを持つ型はすべて Speaker として扱える
+type Speaker interface {
+	Speak() string
+}
+
+// Dog 構造体
+type Dog struct {
+	Name string
+}
+
+func (d Dog) Speak() string {
+	return d.Name + ": ワン！"
+}
+
+// Cat 構造体
+type Cat struct {
+	Name string
+}
+
+func (c Cat) Speak() string {
+	return c.Name + ": ニャー！"
+}
+
+// インターフェースを引数に取る関数
+func makeItSpeak(s Speaker) {
+	fmt.Println(s.Speak())
+}
+
+func main() {
+	dog := Dog{Name: "ポチ"}
+	cat := Cat{Name: "タマ"}
+
+	// 異なる型でも、同じ Speaker として関数に渡せる
+	makeItSpeak(dog)
+	makeItSpeak(cat)
+}
+```
+
+#### 実行結果
+
+```text
+ポチ: ワン！
+タマ: ニャー！
+```
+
+#### ポイント
+
+* **命名の慣習**：メソッドが1つだけのインターフェースには、動詞に **`-er`** を付けるのが Go言語の一般的な慣習です（例：`Reader`, `Writer`, `Speaker`）。
+* **空のインターフェース（`any` / `interface{}`）**：メソッドを1つも定義しないインターフェースは、あらゆる型の値を代入できます。Go 1.18 以降は `interface{}` の別名として **`any`** が用意されています。
+
+---
+
+### 4-3-2 ダックタイピング
+
+> 「アヒルのように歩き、アヒルのように鳴くのなら、それはアヒルだ」
+
+JavaやC#などの言語では `class Dog implements Speaker` のように「どのインターフェースを実装するか」を明示的に宣言する必要があります。
+
+一方、Go言語は\*\*暗黙的な実装（構造的型付け／ダックタイピング的アプローチ）\*\*を採用しています。**インターフェースが要求するメソッドをすべて持っていれば、宣言なしに自動でそのインターフェースを満たしているとみなされます。**
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+// 支払い方法を表すインターフェース
+type Payment interface {
+	Pay(amount int)
+}
+
+// クレジットカード（Payment を実装すると宣言していない）
+type CreditCard struct{}
+
+func (c CreditCard) Pay(amount int) {
+	fmt.Printf("クレジットカードで %d 円支払いました\n", amount)
+}
+
+// 電子マネー（Payment を実装すると宣言していない）
+type EMoney struct{}
+
+func (e EMoney) Pay(amount int) {
+	fmt.Printf("電子マネーで %d 円支払いました\n", amount)
+}
+
+// インターフェースを受け取る処理
+func checkout(p Payment, amount int) {
+	p.Pay(amount)
+}
+
+func main() {
+	// どちらも Pay(int) メソッドを持っているため、Payment として扱える
+	payments := []Payment{
+		CreditCard{},
+		EMoney{},
+	}
+
+	for _, p := range payments {
+		checkout(p, 1500)
+	}
+}
+```
+
+#### 実行結果
+
+```text
+クレジットカードで 1500 円支払いました
+電子マネーで 1500 円支払いました
+```
+
+#### ポイント
+
+* **柔軟な設計とテストのしやすさ**：後からインターフェースを定義しても、既存の構造体（外部パッケージの型であっても）を書き換えることなくインターフェースを適用できます。また、テスト時にモック（偽物の構造体）に差し替えやすくなるという大きなメリットがあります。
+* **コンパイル時の型チェック**：Goのダックタイピングは実行時ではなく**コンパイル時**にチェックされます。必要なメソッドが足りなかったり、引数の型が違ったりする場合はコンパイルエラーになるため安全です。
+
 ## 4-4 型アサーションとswitch typeを使う
 
 ## 4-5 Stringerで表示内容を変更しよう
