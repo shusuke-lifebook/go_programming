@@ -275,6 +275,99 @@ func main() {
 
 ## 5-3 2つのゴルーチンで値を送受信しよう
 
+並行処理の代表的な設計パターンのひとつに、**Producer（生産者）** と **Consumer（消費者）** があります。データを生成するゴルーチンと、それを処理するゴルーチンを役割分担し、チャネルでつなぐことで、見通しが良く安全な並行処理を実現できます。
+
+---
+
+### 5-3-1 ProducerとConsumerのゴルーチンを作ろう
+
+ここでは、次の2つの役割に分けてプログラムを組み立てます。
+
+* **Producer（生産者）**：データを作成し、チャネルへ送信する。すべての送信が終わったら `close(ch)` を呼ぶ。
+* **Consumer（消費者）**：チャネルからデータを受信し、順次処理を行う。処理が終わったら `wg.Done()` で完了を通知する。
+
+さらに、関数の引数で\*\*チャネルの方向（送信専用 `chan<- T` / 受信専用 `<-chan T`）\*\*を指定しておくと、誤った操作をコンパイル時に防げるためより安全になります。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
+	"time"
+)
+
+// Producer（生産者）：送信専用チャネル (chan<- int) にデータを送る
+func producer(ch chan<- int) {
+	for i := 1; i <= 5; i++ {
+		fmt.Printf("[Producer] %d を作成・送信しました\n", i)
+		ch <- i
+		time.Sleep(100 * time.Millisecond)
+	}
+	// すべてのデータを送り終えたら必ずチャネルを閉じる
+	close(ch)
+	fmt.Println("[Producer] 送信完了（チャネルをクローズ）")
+}
+
+// Consumer（消費者）：受信専用チャネル (<-chan int) からデータを受け取って処理する
+func consumer(ch <-chan int, wg *sync.WaitGroup) {
+	defer wg.Done()
+
+	// チャネルが close されるまで繰り返し受信する
+	for v := range ch {
+		fmt.Printf("  [Consumer] %d を受信・処理中...\n", v)
+		time.Sleep(200 * time.Millisecond)
+	}
+	fmt.Println("  [Consumer] すべての処理が完了しました")
+}
+
+func main() {
+	// バッファ付きチャネル（送信側が少し先行できるようにしている）
+	ch := make(chan int, 2)
+	var wg sync.WaitGroup
+
+	// Producer ゴルーチンを起動
+	go producer(ch)
+
+	// Consumer ゴルーチンを起動（完了を WaitGroup で待機）
+	wg.Add(1)
+	go consumer(ch, &wg)
+
+	// Consumer の処理がすべて終わるまで main を待機させる
+	wg.Wait()
+	fmt.Println("すべての処理が正常に終了しました")
+}
+```
+
+#### 実行結果（例）
+
+```text
+[Producer] 1 を作成・送信しました
+  [Consumer] 1 を受信・処理中...
+[Producer] 2 を作成・送信しました
+  [Consumer] 2 を受信・処理中...
+[Producer] 3 を作成・送信しました
+[Producer] 4 を作成・送信しました
+  [Consumer] 3 を受信・処理中...
+[Producer] 5 を作成・送信しました
+[Producer] 送信完了（チャネルをクローズ）
+  [Consumer] 4 を受信・処理中...
+  [Consumer] 5 を受信・処理中...
+  [Consumer] すべての処理が完了しました
+すべての処理が正常に終了しました
+```
+
+#### ポイント
+
+* **チャネルの方向指定（単方向チャネル）**
+  * `chan<- int`：送信専用（関数内で受信や誤った操作ができない）
+  * `<-chan int`：受信専用（関数内で送信や `close` ができない） このように制約を付けることで、「誰が送信して誰が受信するか」がコードから一目で分かるようになります。
+* **バッファサイズによる速度差の吸収** 上記の例では Producer（100ms間隔）より Consumer（200ms間隔）の処理が少し遅いため、`make(chan int, 2)` とバッファを持たせることで、一時的な処理速度の差を吸収できます。
+* **応用しやすい構造** 今回は Consumer を1つにしていますが、同じ `consumer` 関数を複数ゴルーチンで起動すれば、そのまま「複数のワーカーで並列処理する（ワーカープール）」構成に拡張できます。
+
+
 ## 5-4 pipelineによる並行処理
 
 ## 5-5 select で チャネルに応じた処理をしよう
