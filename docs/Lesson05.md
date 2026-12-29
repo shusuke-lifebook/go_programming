@@ -370,6 +370,94 @@ func main() {
 
 ## 5-4 pipelineによる並行処理
 
+パイプライン（pipeline）とは、**複数のステージ（処理段階）をチャネルで直列につなぎ、工場のベルトコンベアのようにデータを次々と流しながら並行処理するパターン**です。
+
+各ステージは「受信専用チャネルから値を受け取り、加工して、送信専用チャネルへ流す」というシンプルな役割だけを持つため、コードの見通しが良くなり、処理の追加や組み替えが簡単になります。
+
+---
+
+### 5-4-1 pipelineを使って並行処理をしよう
+
+ここでは、次の3つのステージをつないだパイプラインを作成します。
+
+1. **生成ステージ（`generate`）**：元データ（`1, 2, 3, 4, 5`）をチャネルに流す
+2. **加工ステージ1（`double`）**：受け取った値を **2倍** にして次のチャネルに流す
+3. **加工ステージ2（`addTen`）**：受け取った値に **10を足して** 次のチャネルに流す
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+// ステージ1: 数値を生成してチャネルに流す
+func generate(nums ...int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out) // すべて送り終えたら必ずクローズする
+		for _, n := range nums {
+			out <- n
+		}
+	}()
+	return out
+}
+
+// ステージ2: 受け取った数値を2倍にして次のチャネルに流す
+func double(in <-chan int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out)
+		for n := range in {
+			out <- n * 2
+		}
+	}()
+	return out
+}
+
+// ステージ3: 受け取った数値に10を足して次のチャネルに流す
+func addTen(in <-chan int) <-chan int {
+	out := make(chan int)
+	go func() {
+		defer close(out)
+		for n := range in {
+			out <- n + 10
+		}
+	}()
+	return out
+}
+
+func main() {
+	// 各ステージをチャネルでつなぐ
+	c1 := generate(1, 2, 3, 4, 5)
+	c2 := double(c1)
+	c3 := addTen(c2)
+
+	// 最終結果を受信して表示する
+	for result := range c3 {
+		fmt.Println("結果:", result)
+	}
+}
+```
+
+#### 実行結果
+
+```text
+結果: 12
+結果: 14
+結果: 16
+結果: 18
+結果: 20
+```
+
+※ `main` 関数では `addTen(double(generate(1, 2, 3, 4, 5)))` のようにネストしてつなぐこともできます。
+
+#### ポイント
+
+* **各ステージが独立している** `generate`・`double`・`addTen` はそれぞれゴルーチン内で動き、チャネルを介してのみやり取りします。そのため、途中に新しいステージを挟んだり、順番を入れ替えたりするのが非常に簡単です。
+* **戻り値を受信専用チャネル（`<-chan int`）にする** 各ステージの関数は、内部で作った出力チャネルを `<-chan int`（受信専用）として返します。これにより、呼び出し元が誤って値を書き込んだり `close` したりするのをコンパイル時に防げます。
+* **すべてのステージで `defer close(out)` を徹底する** 前段のチャネルが閉じられると、`for n := range in` のループが抜けて `defer close(out)` が実行され、後段へと順番に終了が伝播します。どこかで閉じ忘れるとパイプライン全体がデッドロックするため注意しましょう。
+
 ## 5-5 select で チャネルに応じた処理をしよう
 
 ## 5-6 select で default と break を使おう
