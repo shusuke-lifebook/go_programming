@@ -736,3 +736,84 @@ func receiveLoop(ch <-chan int, done <-chan struct{}) {
 
 
 ## 5-7 sync.Mutexを使ったゴルーチンの処理
+
+複数のゴルーチンから**同じ変数や構造体のフィールドに同時に書き込む**と、データの競合（レースコンディション）が起きて値が壊れたり、予期しない結果になったりします。
+
+こうした共有データの排他制御（同時に1つのゴルーチンしかアクセスできないようにロックする仕組み）を行うのが、標準ライブラリ `sync` パッケージの **`sync.Mutex`** です。
+
+---
+
+### 5-7-1 異なるゴルーチンから同じ構造体を書き換えよう
+
+構造体のフィールドに `sync.Mutex` を持たせ、値を読み書きする前後で **`Lock()`** と **`Unlock()`** を呼び出すのが定番パターンです。
+
+#### `sync.Mutex` の2つのメソッド
+
+| メソッド | 役割 |
+| :--- | :--- |
+| `mu.Lock()` | ロックを取得する（他のゴルーチンがロック中の場合は、解除されるまで待機する） |
+| `mu.Unlock()` | ロックを解除する（`defer mu.Unlock()` として使うのが鉄則） |
+
+#### サンプルコード（複数のゴルーチンから安全にカウントアップ）
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+// Counter 構造体に Mutex を持たせる
+type Counter struct {
+	mu    sync.Mutex
+	Value int
+}
+
+// 安全にカウントアップするメソッド（必ずポインターレシーバーにする）
+func (c *Counter) Increment() {
+	c.mu.Lock()         // ロックを取得
+	defer c.mu.Unlock() // 関数終了時に確実にロックを解除
+	c.Value++
+}
+
+// 安全に現在の値を取得するメソッド
+func (c *Counter) GetValue() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Value
+}
+
+func main() {
+	counter := &Counter{}
+	var wg sync.WaitGroup
+
+	// 10個のゴルーチンがそれぞれ100回ずつカウントアップする（合計1000になるはず）
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				counter.Increment()
+			}
+		}()
+	}
+
+	wg.Wait()
+	fmt.Println("最終カウント:", counter.GetValue())
+}
+```
+
+#### 実行結果
+
+```text
+最終カウント: 1000
+```
+
+※ もし `mu.Lock()` / `mu.Unlock()` を外して実行すると、複数のゴルーチンが同時に `c.Value++` を読み書きしてしまうため、`1000` に満たない数値になることがあります。
+
+#### ポイント
+
+* **`defer c.mu.Unlock()` が鉄則** `Lock()` の直後に `defer c.mu.Unlock()` を書いておけば、処理の途中でエラーが起きたり早期 `return` したりしてもロックの解除漏れによるデッドロックを防げます。
+* **Mutex を持つ構造体はコピーしてはいけない** `sync.Mutex` は内部にロック状態を持っているため、構造体を値渡しでコピーするとロックが正しく機能しません。メソッドのレシーバーや関数の引数では必ず\*\*ポインタ（`*Counter`）\*\*で扱いましょう。
+* **競合を検出するコマンド** `go run -race main.go` のように `-race` オプションを付けて実行すると、データ競合が起きていないかを自動でチェックできます。
