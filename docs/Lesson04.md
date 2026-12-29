@@ -578,4 +578,66 @@ func main() {
 
 ## 4-5 Stringerで表示内容を変更しよう
 
+Go言語の標準ライブラリ `fmt` パッケージには、**`Stringer`** という非常に有名なインターフェースが用意されています。これを実装することで、`fmt.Println` などで値を出力したときの表示内容を自由にカスタマイズできます。
+
+---
+
+### 4-5-1 Stringerインターフェースを利用しよう
+
+`fmt.Stringer` インターフェースは、次のように定義されています。
+
+```go
+type Stringer interface {
+	String() string
+}
+```
+
+自分の定義した構造体などの型に **`String() string`** メソッドを定義するだけで、暗黙的に `fmt.Stringer` を実装したことになります（ダックタイピング）。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+// User 構造体
+type User struct {
+	Name string
+	Age  int
+}
+
+// String メソッドを実装する（fmt.Stringer を満たす）
+func (u User) String() string {
+	return fmt.Sprintf("ユーザー名: %s（%d歳）", u.Name, u.Age)
+}
+
+func main() {
+	u := User{Name: "Alice", Age: 25}
+
+	// fmt.Println や %v / %s で自動的に String() が呼ばれる
+	fmt.Println(u)
+	fmt.Printf("詳細: %v\n", u)
+
+	// 元の構造体の中身を確認したい場合は %+v や %#v を使う
+	fmt.Printf("構造体そのまま: %#v\n", u)
+}
+```
+
+#### 実行結果
+
+```text
+ユーザー名: Alice（25歳）
+詳細: ユーザー名: Alice（25歳）
+構造体そのまま: main.User{Name:"Alice", Age:25}
+```
+
+#### ポイント
+
+* **デバッグやログ出力が読みやすくなる** `String()` を実装していないと `{Alice 25}` のように値だけが並びますが、実装しておくことで人間にとって分かりやすい形式で出力できます。
+* **無限ループに注意** `String()` メソッドの中で `fmt.Sprintf("%v", u)` のように自分自身（`u`）をそのままフォーマットすると、再び `String()` が呼ばれて\*\*無限ループ（スタックオーバーフロー）\*\*になります。内部では `u.Name` や `u.Age` のように各フィールドを直接参照して文字列を組み立てましょう。
+* **値レシーバーかポインターレシーバーか**
+  * **値レシーバー** `(u User)` で定義すれば、`User` 型でも `*User` 型（ポインタ）でも `String()` が呼ばれます。
+  * ポインターレシーバー `(u *User)` で定義すると、値そのまま（`User`）を `fmt.Println` に渡したときには呼ばれないため、特別な理由がない限り値レシーバーにするのがおすすめです。
+
 ## 4-6 カスタムエラーを作成しよう
