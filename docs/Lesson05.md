@@ -460,6 +460,135 @@ func main() {
 
 ## 5-5 select で チャネルに応じた処理をしよう
 
+複数のチャネルを同時に待ち受け、\*\*「最初に準備ができた（受信または送信できる）チャネルの処理を実行する」\*\*ために使うのが **`select` 文**です。見た目は `switch` 文に似ていますが、各 `case` にはチャネルの送受信操作を記述します。
+
+---
+
+### 5-5-1 selectの使い方を学ぼう
+
+`select` 文を使うと、複数のゴルーチンから届く結果を効率よく処理したり、タイムアウト処理やノンブロッキング（待たない）処理を書いたりできます。
+
+#### 1. 基本の書き方（複数のチャネルを待ち受ける）
+
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func main() {
+	ch1 := make(chan string)
+	ch2 := make(chan string)
+
+	// 1秒後に送信するゴルーチン
+	go func() {
+		time.Sleep(1 * time.Second)
+		ch1 <- "ch1 からのメッセージ"
+	}()
+
+	// 2秒後に送信するゴルーチン
+	go func() {
+		time.Sleep(2 * time.Second)
+		ch2 <- "ch2 からのメッセージ"
+	}()
+
+	// 2つのチャネルからそれぞれ受信するために2回ループする
+	for i := 0; i < 2; i++ {
+		select {
+		case msg1 := <-ch1:
+			fmt.Println("受信:", msg1)
+		case msg2 := <-ch2:
+			fmt.Println("受信:", msg2)
+		}
+	}
+}
+```
+
+##### 実行結果
+
+```text
+受信: ch1 からのメッセージ
+受信: ch2 からのメッセージ
+```
+
+---
+
+#### 2. `time.After` を使ったタイムアウト処理
+
+`select` と `time.After` を組み合わせると、「指定した時間内にチャネルから値が来なければタイムアウトにする」という処理が非常にシンプルに書けます。
+
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func main() {
+	ch := make(chan string)
+
+	go func() {
+		// 処理に3秒かかると想定
+		time.Sleep(3 * time.Second)
+		ch <- "処理完了"
+	}()
+
+	select {
+	case res := <-ch:
+		fmt.Println("成功:", res)
+	case <-time.After(1 * time.Second):
+		// 1秒経っても ch から受信できない場合、こちらが実行される
+		fmt.Println("エラー: タイムアウトしました")
+	}
+}
+```
+
+##### 実行結果
+
+```text
+エラー: タイムアウトしました
+```
+
+---
+
+#### 3. `default` 節を使ったノンブロッキング処理
+
+`select` に **`default`** を書くと、どのチャネルも準備ができていない場合にブロック（待機）せず、即座に `default` の処理を実行します。
+
+```go
+package main
+
+import "fmt"
+
+func main() {
+	ch := make(chan string)
+
+	select {
+	case msg := <-ch:
+		fmt.Println("受信:", msg)
+	default:
+		// ch に値がまだ来ていなくても待たずにここへ来る
+		fmt.Println("まだメッセージは届いていません")
+	}
+}
+```
+
+##### 実行結果
+
+```text
+まだメッセージは届いていません
+```
+
+---
+
+#### ポイント
+
+* **同時に準備できた場合はランダムに選ばれる** 複数の `case` が同時に送受信できる状態になった場合、Go言語は公平性を保つためにその中から**ランダムに1つ**を選んで実行します。
+* **ループ（`for`）と組み合わせるのが定番** `select` 単体では1つの `case` を実行して終わるため、複数のメッセージを継続的に受け取りたい場合は `for { select { ... } }` のようにループの中に入れて使います。
+
 ## 5-6 select で default と break を使おう
 
 ## 5-7 sync.Mutexを使ったゴルーチンの処理
