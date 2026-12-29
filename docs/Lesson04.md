@@ -641,3 +641,131 @@ func main() {
   * ポインターレシーバー `(u *User)` で定義すると、値そのまま（`User`）を `fmt.Println` に渡したときには呼ばれないため、特別な理由がない限り値レシーバーにするのがおすすめです。
 
 ## 4-6 カスタムエラーを作成しよう
+
+Go言語では、`errors.New` や `fmt.Errorf` で簡易的なエラーを作成できますが、**「エラーコードや発生箇所などの追加情報を持たせたい」「呼び出し元で特定のエラーを型で判別したい」といった場合には、独自の構造体で**カスタムエラーを作成します。
+
+---
+
+### 4-6-1 errorインターフェースでカスタムエラーを作成しよう
+
+Go言語の組み込み型 `error` は、実は次のように定義されたシンプルなインターフェースです。
+
+```go
+type error interface {
+	Error() string
+}
+```
+
+つまり、自作の構造体に **`Error() string` メソッドを定義するだけ**で、その型は `error` インターフェースを満たし、エラーとして扱えるようになります。
+
+#### サンプルコード
+
+```go
+package main
+
+import "fmt"
+
+// カスタムエラー構造体の定義（追加情報として StatusCode と Message を持つ）
+type APIError struct {
+	StatusCode int
+	Message    string
+}
+
+// Error() string メソッドを実装して error インターフェースを満たす
+func (e APIError) Error() string {
+	return fmt.Sprintf("APIエラー (ステータス %d): %s", e.StatusCode, e.Message)
+}
+
+// カスタムエラーを返す関数
+func fetchUser(id int) error {
+	if id <= 0 {
+		return APIError{
+			StatusCode: 400,
+			Message:    "ユーザーIDは1以上を指定してください",
+		}
+	}
+	return nil
+}
+
+func main() {
+	err := fetchUser(-1)
+	if err != nil {
+		// fmt.Println に渡すと自動的に Error() が呼ばれる
+		fmt.Println(err)
+	}
+}
+```
+
+#### 実行結果
+
+```text
+APIエラー (ステータス 400): ユーザーIDは1以上を指定してください
+```
+
+#### ポイント
+
+* **命名の慣習**：カスタムエラーの型名には末尾に **`Error`** を付けるのが Go言語の一般的な慣習です（例：`APIError`, `ValidationError`）。
+* **追加情報の活用**：呼び出し元で `errors.As` や型アサーションを使えば、`e.StatusCode` のような構造体固有のフィールドを取り出して、エラーの種類に応じた分岐処理を行えます。
+
+---
+
+### 4-6-2 エラーをポインタで返そう
+
+カスタムエラーを返す際は、値レシーバーではなく**ポインターレシーバー `(e *APIError)` で `Error()` を実装し、関数の戻り値でも `&APIError{...}` のようにポインタで返す**のが Go言語の標準的なベストプラクティスです。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type UserNotFoundError struct {
+	UserID int
+}
+
+// ポインターレシーバーで Error() を実装
+func (e *UserNotFoundError) Error() string {
+	return fmt.Sprintf("ユーザーID %d が見つかりません", e.UserID)
+}
+
+// ポインタ (&UserNotFoundError{...}) を error 型として返す
+func findUser(id int) (string, error) {
+	if id == 999 {
+		return "", &UserNotFoundError{UserID: id}
+	}
+	return "Alice", nil
+}
+
+func main() {
+	_, err := findUser(999)
+	if err != nil {
+		fmt.Println("エラー:", err)
+
+		// errors.As を使ってポインタ型のカスタムエラーを判定・取得する
+		var notFoundErr *UserNotFoundError
+		if errors.As(err, &notFoundErr) {
+			fmt.Printf("対象ID: %d の再登録処理などを行えます\n", notFoundErr.UserID)
+		}
+	}
+}
+```
+
+#### 実行結果
+
+```text
+エラー: ユーザーID 999 が見つかりません
+対象ID: 999 の再登録処理などを行えます
+```
+
+#### ポインタで返す2つの理由
+
+1. **比較（`==`）による意図しない一致を防ぐため** 値レシーバーで実装された構造体エラーは、`e1 == e2` で比較したときに「フィールドの値が同じ」なら別々の場所で発生したエラーでも同じものとみなされてしまいます。ポインタであれば**メモリアドレスごとに異なるエラー**として区別されます。
+2. **メモリ効率** エラー構造体に多くのフィールドやスタックトレース情報を含めても、ポインタであればアドレスの受け渡しだけで済むためコピーのコストがかかりません。
+
+#### 注意点：型付き `nil` の罠
+
+関数の戻り値の型が `error` のとき、カスタムエラーのポインタ変数が `nil` のまま `return err` と返してしまうと、**`error` インターフェースとしては「型情報が入っている」ため `err != nil` が `true` になってしまいます**。エラーがないときは必ず **`return nil`** と明示的に返すようにしましょう。
