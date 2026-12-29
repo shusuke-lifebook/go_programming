@@ -591,4 +591,148 @@ func main() {
 
 ## 5-6 select で default と break を使おう
 
+`select` 文をループ（`for`）と組み合わせて使う場合、\*\*「どのチャネルも準備ができていないときの処理（`default`）」**や、**「特定の条件でループごと処理を終了させる方法（`break`）」\*\*を覚えておくと、実用的な並行処理がスムーズに書けるようになります。
+
+---
+
+### 5-6-1 selectでdefaultでどのチャネルでもない処理を書こう
+
+`select` 文に **`default`** 節を追加すると、すべての `case`（チャネルの送受信）がブロック状態（準備ができていない状態）だったときに、待機せずに **`default` の処理を実行**します。
+
+これにより、チャネルの到着を待ちながらも、\*\*「待っている間に別の定期処理や進捗表示を行う」\*\*といったノンブロッキング（待たない）処理が可能になります。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func main() {
+	tick := time.Tick(500 * time.Millisecond)   // 0.5秒ごとに通知
+	boom := time.After(1600 * time.Millisecond) // 1.6秒後に終了通知
+
+	for {
+		select {
+		case <-tick:
+			fmt.Println("チック（0.5秒経過）")
+		case <-boom:
+			fmt.Println("ドカン！（終了）")
+			return
+		default:
+			// どのチャネルも準備できていないときに実行される
+			fmt.Println("  . 待機中...")
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+}
+```
+
+#### 実行結果（例）
+
+```text
+  . 待機中...
+  . 待機中...
+  . 待機中...
+チック（0.5秒経過）
+  . 待機中...
+  . 待機中...
+  . 待機中...
+チック（0.5秒経過）
+  . 待機中...
+  . 待機中...
+チック（0.5秒経過）
+  . 待機中...
+ドカン！（終了）
+```
+
+#### ポイント
+
+* **`default` 内で `time.Sleep` を入れないと CPU を100%消費する** `for { select { ... default: } }` のように `default` の中に待機時間がないと、ものすごい勢いでループが回り続け、CPU使用率が跳ね上がってしまいます（ビジーループ）。必要に応じて `time.Sleep` や処理を入れて調整しましょう。
+
+---
+
+### 5-6-2 for文とselect文を途中で抜けよう
+
+`for` 文の中で `select` 文を使っているとき、**単に `break` と書くだけでは `select` 文を抜けるだけで、`for` ループ自体は続いてしまいます**。
+
+`for` ループごと途中で抜けたい場合は、主に次の2つの方法を使います。
+
+#### 方法1：ラベル付き `break` を使う（おすすめ）
+
+`for` 文の前に `loop:` のようなラベルを付け、**`break loop`** と指定することで、外側の `for` ループから確実に抜けられます。
+
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func main() {
+	ch := make(chan int)
+	done := time.After(600 * time.Millisecond)
+
+	go func() {
+		for i := 1; ; i++ {
+			ch <- i
+			time.Sleep(200 * time.Millisecond)
+		}
+	}()
+
+loop: // for 文にラベルを付ける
+	for {
+		select {
+		case v := <-ch:
+			fmt.Println("受信:", v)
+		case <-done:
+			fmt.Println("終了通知を受信。ループを抜けます")
+			break loop // select ではなく loop (for 文) を抜ける
+		}
+	}
+
+	// break loop すると、ここへ到達して後続の処理が実行される
+	fmt.Println("ループ後の後処理を実行しました")
+}
+```
+
+##### 実行結果（例）
+
+```text
+受信: 1
+受信: 2
+受信: 3
+終了通知を受信。ループを抜けます
+ループ後の後処理を実行しました
+```
+
+#### 方法2：`return` で関数ごと抜ける
+
+ループの後に実行したい後処理が特になければ、`break` の代わりに **`return`** を書くのが最もシンプルです（後処理が必要な場合は `defer` と組み合わせて使います）。
+
+```go
+func receiveLoop(ch <-chan int, done <-chan struct{}) {
+	defer fmt.Println("後処理を実行しました")
+
+	for {
+		select {
+		case v := <-ch:
+			fmt.Println("受信:", v)
+		case <-done:
+			fmt.Println("終了します")
+			return // 関数ごと抜ける
+		}
+	}
+}
+```
+
+#### ポイント
+
+* 通常の `break` は「一番内側の `for` / `switch` / `select`」を抜ける仕様のため、`for` ＋ `select` の組み合わせで抜けるときは**ラベル付き `break`** を使うと覚えておきましょう。
+
+
 ## 5-7 sync.Mutexを使ったゴルーチンの処理
