@@ -405,4 +405,102 @@ func main() {
 
 ## 6-5 ドキュメントを作成しよう
 
+Go言語では、**コードの直前に通常のコメント（`// ...` や `/* ... */`）を書くだけで、それがそのまま公式形式のドキュメントとして認識される**仕組みになっています。作成したコメントは、コマンドラインの `go doc` やブラウザツールの `godoc` で簡単に閲覧できます。
+
+---
+
+### 6-5-1 go docでコードの説明を確認しよう
+
+`go doc` は Go本体に標準で組み込まれているコマンドです。ターミナルから標準ライブラリ、サードパーティ製パッケージ、自作コードのドキュメントや関数シグネチャをすぐに確認できます。
+
+#### 1. ドキュメントとして認識されるコメントの書き方
+
+パッケージ、型、関数、メソッドなどの**宣言の直前に空行を挟まずにコメントを記述**します。慣習として、先頭に対象の名前（例：`// Add は...`）を書き始めます。
+
+```go
+// Package calc は基本的な算術計算を行うためのユーティリティを提供します。
+package calc
+
+// Add は2つの整数 a と b を加算してその結果を返します。
+func Add(a, b int) int {
+	return a + b
+}
+```
+
+#### 2. よく使う `go doc` コマンド
+
+| コマンド | 動作 |
+| :--- | :--- |
+| `go doc fmt` | `fmt` パッケージの概要と公開されている型・関数の一覧を表示 |
+| `go doc fmt.Println` | `fmt.Println` 関数のシグネチャと説明を表示 |
+| `go doc -all fmt` | パッケージ内のすべてのドキュメントをまとめて表示 |
+| `go doc -src fmt.Println` | ドキュメントに加えて**実際のソースコード**も表示 |
+| `go doc ./calc` | 自作パッケージ `calc` のドキュメントを表示 |
+| `go doc github.com/google/uuid` | サードパーティ製パッケージのドキュメントを表示 |
+
+#### 実行結果（例：`go doc fmt.Println`）
+
+```text
+package fmt // import "fmt"
+
+func Println(a ...any) (n int, err error)
+    Println formats using the default formats for its operands and writes to
+    standard output. Spaces are always added between operands and a newline is
+    appended. It returns the number of bytes written and any write error
+    encountered.
+```
+
+#### ポイント
+
+* **最新バージョンでのAPI確認に便利** 先ほどのようにサードパーティ製パッケージの関数が見つからない・引数が分からないといった場合でも、`go doc <パッケージ名>` や `go doc <パッケージ名>.<関数名>` を叩けば、**手元の環境にインストールされている実バージョンの正確な定義**を即座に確認できます。
+
+---
+
+### 6-5-2 godocでブラウザ上のドキュメントを確認しよう
+
+ターミナルではなく、Webブラウザ上で見やすいHTML形式のドキュメントを閲覧・確認したい場合は、**`godoc`** ツールを使います。
+
+#### 1. `godoc` のインストール
+
+`godoc` は Go本体とは別ツールとして提供されているため、`go install` でインストールします。
+
+```bash
+go install golang.org/x/tools/cmd/godoc@latest
+```
+
+※ インストール後、`godoc` コマンドが見つからない場合は、環境変数 `PATH` に `$(go env GOPATH)/bin`（Windows の場合は `%USERPROFILE%\go\bin`）が含まれているか確認してください。
+
+#### 2. ローカルサーバーを起動してブラウザで確認する
+
+プロジェクトのディレクトリで次のコマンドを実行します。
+
+```bash
+godoc -http=:6060
+```
+
+コマンドを実行したまま、Webブラウザで次のURLにアクセスします。
+
+```text
+http://localhost:6060/pkg/
+```
+
+標準ライブラリだけでなく、現在のプロジェクト内の自作パッケージや `go.mod` に含まれるサードパーティ製パッケージのドキュメントを、pkg.go.dev と似た見やすい画面で閲覧できます。終了したいときはターミナルで `Ctrl + C` を押します。
+
+#### 3. 補足：`pkgsite`（新しいローカルドキュメントツール）
+
+現在の公式ドキュメントサイト（[pkg.go.dev](https://pkg.go.dev/)）と同じデザイン・機能（Go Modules 対応）でローカル確認したい場合は、`pkgsite` を使うのもおすすめです。
+
+```bash
+# インストール
+go install golang.org/x/pkgsite/cmd/pkgsite@latest
+
+# カレントディレクトリのモジュールをブラウザ表示
+pkgsite -open .
+```
+
+#### ポイント
+
+* **コメントを書くだけで仕様書になる** 外部のドキュメント生成ツールを複雑に設定しなくても、Goの作法に沿ってコメントを書くだけで、チーム全員が `go doc` や `godoc` / `pkgsite` から最新の仕様を確認できます。
+* **エディタとの連携** VS Code（Go拡張機能）や GoLand でも、関数や型にマウスカーソルを合わせる（ホバーする）と、このコメントがそのままポップアップ表示されます。
+
 ## 6-6 便利な標準パッケージを活用しよう
