@@ -31,6 +31,11 @@
 			"path": "lesson6",
 			"name": "lesson6"
 		},
+		{
+			"path": "lesson7",
+			"name": "lesson7"
+
+		},
 	],
 	"settings": {
 		// "go.useLanguageServer": true,
