@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/markcheno/go-quote"
-	"github.com/markcheno/go-talib"
+	_ "github.com/markcheno/go-talib"
 )
 
 func main() {
@@ -12,6 +12,6 @@ func main() {
 	spy := quote.NewQuote("spy", 3)
 	spy.Close = []float64{100.0, 101.5, 102.0}
 	fmt.Println(spy.CSV())
-	rsi2 := talib.Rsi(spy.Close, 2)
-	fmt.Println(rsi2)
+	// rsi2 := talib.Rsi(spy.Close, 2)
+	// fmt.Println(rsi2)
 }
