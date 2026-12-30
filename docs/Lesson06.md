@@ -151,6 +151,127 @@ Alice
 
 ## 6-2 テストを実行しよう
 
+Go言語には、標準ライブラリとして **`testing`** パッケージとテスト実行コマンド **`go test`** が最初から組み込まれています。外部のテストフレームワークをインストールしなくても、すぐに単体テストを書き始められます。
+
+---
+
+### 6-2-1 testingパッケージでテストを作ろう
+
+Go言語でテストを書くときは、次の3つのルール（命名規則）を守ります。
+
+| 対象 | ルール | 例 |
+| :--- | :--- | :--- |
+| **ファイル名** | 末尾を **`_test.go`** にする | `calc.go` → `calc_test.go` |
+| **関数名** | 先頭を **`Test`** にする（後ろは大文字） | `func TestAdd(t *testing.T)` |
+| **引数** | **`t *testing.T`** を受け取る | `testing.T` を使って失敗を通知する |
+
+#### サンプルコード
+
+**1. テスト対象：`calc.go`**
+
+```go
+package calc
+
+// Add は2つの整数を足して返す
+func Add(a, b int) int {
+	return a + b
+}
+```
+
+**2. テストコード：`calc_test.go`**
+
+```go
+package calc
+
+import "testing"
+
+func TestAdd(t *testing.T) {
+	got := Add(2, 3) // 実際の結果
+	want := 5        // 期待する結果
+
+	if got != want {
+		// テストを失敗として記録し、処理を継続する
+		t.Errorf("Add(2, 3) = %d; 期待値 %d", got, want)
+	}
+}
+```
+
+#### テストの実行方法
+
+ターミナルで対象ディレクトリ（またはプロジェクトルート）に移動し、`go test` コマンドを実行します。
+
+```bash
+# カレントディレクトリのテストを実行
+go test
+
+# 詳細な結果（各テスト関数名と実行時間）を表示
+go test -v
+
+# サブディレクトリも含めてすべてのテストを実行
+go test -v ./...
+```
+
+##### 実行結果（成功時）
+
+```text
+=== RUN   TestAdd
+--- PASS: TestAdd (0.00s)
+PASS
+ok      myapp/calc      0.002s
+```
+
+##### 実行結果（失敗時の例）
+
+```text
+=== RUN   TestAdd
+    calc_test.go:10: Add(2, 3) = 6; 期待値 5
+--- FAIL: TestAdd (0.00s)
+FAIL
+exit status 1
+```
+
+---
+
+#### 実務でよく使う「テーブル駆動テスト」
+
+複数の入力パターンをまとめてテストしたい場合は、スライスと `t.Run` を使った\*\*テーブル駆動テスト（Table-Driven Tests）\*\*が Go言語の定番スタイルです。
+
+```go
+package calc
+
+import "testing"
+
+func TestAddTable(t *testing.T) {
+	tests := []struct {
+		name string
+		a, b int
+		want int
+	}{
+		{name: "正の数同士", a: 2, b: 3, want: 5},
+		{name: "負の数を含む", a: -1, b: 4, want: 3},
+		{name: "ゼロ同士", a: 0, b: 0, want: 0},
+	}
+
+	for _, tt := range tests {
+		// t.Run でテストケースごとにサブテストを作成できる
+		t.Run(tt.name, func(t *testing.T) {
+			got := Add(tt.a, tt.b)
+			if got != tt.want {
+				t.Errorf("Add(%d, %d) = %d; 期待値 %d", tt.a, tt.b, got, tt.want)
+			}
+		})
+	}
+}
+```
+
+#### ポイント
+
+* **`t.Errorf` と `t.Fatalf` の使い分け**
+  * `t.Errorf(...)`：失敗を記録したあとも、**同じテスト関数内の残りの処理を続けます**。
+  * `t.Fatalf(...)`：失敗を記録し、**その時点でテスト関数を即座に中断します**（前提条件が満たせず、これ以上続けても意味がない場合に使います）。
+* **`_test.go` はビルドに含まれない** `go build` で本番用のバイナリを作成するとき、`_test.go` ファイルは自動的に除外されるため、テストコードが増えてもバイナリのサイズには影響しません。
+
+
 ## 6-3 コードの形式を整えよう
 
 ## 6-4 サードパーティのパッケージを利用しよう
