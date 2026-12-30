@@ -461,4 +461,169 @@ func main() {
 
 ## 7-3 データベースを利用しよう
 
+Go言語では、標準ライブラリの **`database/sql`** パッケージがデータベース操作のための共通インターフェースを提供しています。実際のデータベース（SQLite、MySQL、PostgreSQL など）に接続する際は、対応する**ドライバパッケージ**を組み合わせて使います。
+
+ここでは、サーバー不要でファイル1つで手軽に扱える **SQLite** を例に学びます。
+
+---
+
+### 7-3-1 SQLiteを利用する準備をしよう
+
+Go から SQLite を扱うための代表的なドライバには次の2つがあります。
+
+| ドライバ | 特徴 |
+| :--- | :--- |
+| `github.com/mattn/go-sqlite3` | 最も定番。ただし C言語のライブラリを使うため **CGO（gcc等のCコンパイラ）が必要** |
+| `modernc.org/sqlite` | \*\*Pure Go（CGO不要）\*\*で動作。Windows など Cコンパイラの環境構築を避けたい場合に便利 |
+
+#### インストール手順
+
+ここでは定番の `go-sqlite3` を例に、`go get` でドライバを追加します。
+
+```bash
+go get github.com/mattn/go-sqlite3
+```
+
+コード内では、ドライバを直接関数として呼び出すのではなく、`database/sql` に登録する目的だけで読み込むため、先頭にアンダースコア `_` を付けた**ブランクインポート**を使います。
+
+```go
+import (
+	"database/sql"
+	_ "github.com/mattn/go-sqlite3" // ドライバの登録だけを行う
+)
+```
+
+---
+
+### 7-3-2 データベースを操作しよう
+
+`database/sql` を使った基本的な操作（接続・テーブル作成・INSERT・SELECT）の流れです。
+
+#### よく使うメソッド
+
+* `db.Exec(query, args...)`：`CREATE TABLE` / `INSERT` / `UPDATE` / `DELETE` など、結果行を返さないSQLを実行する
+* `db.Query(query, args...)`：複数行を取得する `SELECT` を実行する（`rows.Close()` が必須）
+* `db.QueryRow(query, args...)`：1行だけを取得する `SELECT` を実行する
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+type User struct {
+	ID   int
+	Name string
+	Age  int
+}
+
+func main() {
+	// 1. データベースに接続（ファイルがなければ自動作成される）
+	db, err := sql.Open("sqlite3", "./example.sql")
+	if err != nil {
+		log.Fatalf("接続エラー: %v", err)
+	}
+	defer db.Close()
+
+	// 2. テーブルの作成
+	createTableSQL := `
+	CREATE TABLE IF NOT EXISTS users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		age INTEGER NOT NULL
+	);`
+	if _, err := db.Exec(createTableSQL); err != nil {
+		log.Fatalf("テーブル作成エラー: %v", err)
+	}
+
+	// 3. データの挿入（INSERT）
+	// プレースホルダ "?" を使って値を安全に渡す
+	result, err := db.Exec("INSERT INTO users (name, age) VALUES (?, ?)", "Alice", 25)
+	if err != nil {
+		log.Fatalf("INSERTエラー: %v", err)
+	}
+	lastID, _ := result.LastInsertId()
+	fmt.Printf("挿入されたID: %d\n", lastID)
+
+	// 4. 複数行の取得（SELECT）
+	rows, err := db.Query("SELECT id, name, age FROM users")
+	if err != nil {
+		log.Fatalf("SELECTエラー: %v", err)
+	}
+	defer rows.Close() // 必ず閉じる
+
+	fmt.Println("--- ユーザー一覧 ---")
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Name, &u.Age); err != nil {
+			log.Fatalf("Scanエラー: %v", err)
+		}
+		fmt.Printf("ID: %d, Name: %s, Age: %d\n", u.ID, u.Name, u.Age)
+	}
+
+	// 5. 1行だけ取得（QueryRow）
+	var single User
+	err = db.QueryRow("SELECT id, name, age FROM users WHERE id = ?", lastID).
+		Scan(&single.ID, &single.Name, &single.Age)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			fmt.Println("該当するユーザーは見つかりませんでした")
+		} else {
+			log.Fatalf("QueryRowエラー: %v", err)
+		}
+	} else {
+		fmt.Printf("1件取得: %+v\n", single)
+	}
+}
+```
+
+#### ポイント
+
+* **`sql.Open` は即座に接続確認をしない**：実際に接続できるかを起動時に確認したい場合は、`db.Ping()` を呼び出します。
+* **`defer rows.Close()` を忘れない**：`db.Query` の結果 `rows` を閉じ忘れると、データベース接続が解放されなくなります。
+
+---
+
+### 7-3-3 SQLインジェクションの例を確認しよう
+
+**SQLインジェクション**とは、ユーザーの入力値を文字列結合でそのままSQL文に埋め込むことで、**攻撃者が意図しないSQLコマンドを実行させてしまう脆弱性**です。データの漏洩や全削除など、深刻な被害につながります。
+
+#### 悪い例（文字列結合による脆弱なコード）
+
+```go
+// 危険！絶対にやってはいけない書き方
+userInput := "' OR '1'='1"
+query := fmt.Sprintf("SELECT id, name FROM users WHERE name = '%s'", userInput)
+
+// 実際に実行されるSQL：
+// SELECT id, name FROM users WHERE name = '' OR '1'='1'
+rows, err := db.Query(query)
+```
+
+`'1'='1'` が常に真（true）になるため、**条件をすり抜けてテーブル内のすべてのユーザー情報が取得されてしまいます**。
+
+#### 正しい対策（プレースホルダを使う）
+
+SQL文の値を埋め込む箇所には **`?`**（SQLite / MySQL の場合。PostgreSQL は `$1`, `$2`...）などの**プレースホルダ**を書き、値は別の引数として渡します。
+
+```go
+// 安全！プレースホルダ（パラメータ化クエリ）を使う
+userInput := "' OR '1'='1"
+rows, err := db.Query("SELECT id, name FROM users WHERE name = ?", userInput)
+```
+
+これにより、データベース側が入力値を「SQLの命令」ではなく\*\*「ただの文字列データ」\*\*として厳密に扱うため、SQLインジェクションを完全に防ぐことができます。
+
+#### ポイント
+
+* **`fmt.Sprintf` や `+` で SQL文を組み立てない**：動的な値を条件に入れるときは、必ずプレースホルダ（`?`）を使いましょう。
+* **テーブル名やカラム名はプレースホルダにできない**：もしソート順のカラム名などを動的に変えたい場合は、許可された値のリスト（ホワイトリスト）と一致するかを `switch` 文などで検証してから使用します。
+
 ## 7-4 Webアプリケーションを作成しよう
