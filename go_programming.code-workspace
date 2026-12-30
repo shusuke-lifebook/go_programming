@@ -34,6 +34,9 @@
 	],
 	"settings": {
 		// "go.useLanguageServer": true,
+		"code-runner.executorMap": {
+    		"go": "cd $dir && go run ."
+  		},
 		"terminal.integrated.env.linux": {
 			"GO111MODULE": "on",
 			"PATH": "${env:HOME}/.local/share/mise/shims:${env:PATH}"
