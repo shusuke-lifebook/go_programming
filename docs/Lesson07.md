@@ -186,6 +186,279 @@ resp, err := http.PostForm("https://httpbin.org/post", values)
 
 ## 7-2 JSONと構造体を相互に変換しよう
 
+Web API との通信や設定ファイルの読み書きでは、JSON 形式のデータと Go言語の構造体を相互に変換する処理が頻繁に登場します。Go言語では標準ライブラリの **`encoding/json`** パッケージを使ってこれをシンプルに実装できます。
+
+---
+
+### 7-2-1 json.Unmarshal関数でJSONを構造体に変換しよう
+
+JSON（`[]byte`）を Go の構造体へ変換（デコード）するには、**`json.Unmarshal`** 関数を使います。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+)
+
+type User struct {
+	Name  string `json:"name"`
+	Age   int    `json:"age"`
+	Email string `json:"email"`
+}
+
+func main() {
+	// JSONデータ（バイトスライス）
+	data := []byte(`{"name":"Alice","age":25,"email":"alice@example.com"}`)
+
+	var user User
+	// 第2引数には必ず構造体のポインタ（&user）を渡す
+	err := json.Unmarshal(data, &user)
+	if err != nil {
+		log.Fatalf("Unmarshalエラー: %v", err)
+	}
+
+	fmt.Printf("構造体: %+v\n", user)
+	fmt.Println("名前:", user.Name)
+}
+```
+
+#### 実行結果
+
+```text
+構造体: {Name:Alice Age:25 Email:alice@example.com}
+名前: Alice
+```
+
+#### ポイント
+
+* **フィールドは必ず大文字（エクスポート）にする**：`encoding/json` は別パッケージからリフレクションで値を書き込むため、小文字のフィールドには値が反映されません。
+* **第2引数はポインタ（`&user`）**：値を書き換えてもらうため、ポインタを渡します。
+* **構造体タグ（`` `json:"..."` ``）**：JSON 側のキー名（スネークケースなど）と Go 側のフィールド名（パスカルケース）を紐付けることができます。
+
+---
+
+### 7-2-2 json.Marshal関数で構造体をJSONに変換しよう
+
+Go の構造体を JSON（`[]byte`）へ変換（エンコード）するには、**`json.Marshal`** 関数を使います。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+)
+
+type User struct {
+	Name  string `json:"name"`
+	Age   int    `json:"age"`
+	Email string `json:"email"`
+}
+
+func main() {
+	user := User{
+		Name:  "Bob",
+		Age:   30,
+		Email: "bob@example.com",
+	}
+
+	// 構造体を JSON（[]byte）に変換
+	jsonBytes, err := json.Marshal(user)
+	if err != nil {
+		log.Fatalf("Marshalエラー: %v", err)
+	}
+
+	fmt.Println("JSON文字列:", string(jsonBytes))
+
+	// インデント付きで見やすく出力したい場合
+	prettyJSON, _ := json.MarshalIndent(user, "", "  ")
+	fmt.Println("整形済みJSON:")
+	fmt.Println(string(prettyJSON))
+}
+```
+
+#### 実行結果
+
+```text
+JSON文字列: {"name":"Bob","age":30,"email":"bob@example.com"}
+整形済みJSON:
+{
+  "name": "Bob",
+  "age": 30,
+  "email": "bob@example.com"
+}
+```
+
+---
+
+### 7-2-3 omitemptyでデフォルト値を省略しよう
+
+構造体タグに **`,omitempty`** を付けると、フィールドの値が\*\*ゼロ値（空文字 `""`、`0`、`false`、`nil`、空スライスなど）\*\*だったときに、JSON の出力からそのキー自体を省略できます。
+
+#### サンプルコード
+
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+type Profile struct {
+	Name     string `json:"name"`
+	Nickname string `json:"nickname,omitempty"` // 空文字なら省略
+	Age      int    `json:"age,omitempty"`      // 0 なら省略
+	Active   bool   `json:"active,omitempty"`   // false なら省略
+}
+
+func main() {
+	p := Profile{
+		Name: "Charlie",
+		// Nickname, Age, Active はゼロ値のまま
+	}
+
+	b, _ := json.Marshal(p)
+	fmt.Println(string(b))
+}
+```
+
+#### 実行結果
+
+```text
+{"name":"Charlie"}
+```
+
+#### ポイント
+
+* フィールドを JSON から完全に除外したい場合（パスワードなど）は、`` `json:"-"` `` のようにハイフンを指定します。
+* ゼロ値（例：`age: 0`）を「未設定」と区別して出力したい場合は、フィールドをポインタ型（`*int`）にします。
+
+---
+
+### 7-2-4 json.Marshal関数をカスタマイズしよう
+
+型に **`MarshalJSON() ([]byte, error)`** メソッドを実装すると、`json.Marshaler` インターフェースを満たし、`json.Marshal` 時の出力形式を自由にカスタマイズできます。
+
+#### サンプルコード（日付のフォーマットをカスタマイズする例）
+
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// カスタム型を定義
+type CustomDate struct {
+	time.Time
+}
+
+// MarshalJSON を実装して "YYYY-MM-DD" 形式で出力する
+func (d CustomDate) MarshalJSON() ([]byte, error) {
+	formatted := fmt.Sprintf(`"%s"`, d.Format("2006-01-02"))
+	return []byte(formatted), nil
+}
+
+type Event struct {
+	Title string     `json:"title"`
+	Date  CustomDate `json:"date"`
+}
+
+func main() {
+	ev := Event{
+		Title: "Go勉強会",
+		Date:  CustomDate{Time: time.Date(2026, 12, 30, 18, 0, 0, 0, time.Local)},
+	}
+
+	b, _ := json.Marshal(ev)
+	fmt.Println(string(b))
+}
+```
+
+#### 実行結果
+
+```text
+{"title":"Go勉強会","date":"2026-12-30"}
+```
+
+---
+
+### 7-2-5 json.Unmarshal関数をカスタマイズしよう
+
+型に **`UnmarshalJSON(data []byte) error`** メソッド（ポインターレシーバー）を実装すると、`json.Unmarshaler` インターフェースを満たし、`json.Unmarshal` 時の変換ルールを自由にカスタマイズできます。
+
+#### サンプルコード（"YYYY-MM-DD" 形式の文字列を `CustomDate` に変換する例）
+
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"strings"
+	"time"
+)
+
+type CustomDate struct {
+	time.Time
+}
+
+// UnmarshalJSON を実装（必ずポインターレシーバーにする）
+func (d *CustomDate) UnmarshalJSON(data []byte) error {
+	// 前後のダブルクォートを取り除く
+	s := strings.Trim(string(data), `"`)
+	if s == "null" || s == "" {
+		return nil
+	}
+
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		return err
+	}
+	d.Time = t
+	return nil
+}
+
+type Event struct {
+	Title string     `json:"title"`
+	Date  CustomDate `json:"date"`
+}
+
+func main() {
+	raw := []byte(`{"title":"Go勉強会","date":"2026-12-30"}`)
+
+	var ev Event
+	if err := json.Unmarshal(raw, &ev); err != nil {
+		log.Fatalf("Unmarshalエラー: %v", err)
+	}
+
+	fmt.Printf("タイトル: %s, 日付: %s\n", ev.Title, ev.Date.Format("2006/01/02"))
+}
+```
+
+#### 実行結果
+
+```text
+タイトル: Go勉強会, 日付: 2026/12/30
+```
+
+#### ポイント
+
+* **`UnmarshalJSON` はポインターレシーバーにする**：レシーバーの値を書き換える必要があるため、`func (d *CustomDate) UnmarshalJSON(...)` とします。
+* **無限再帰に注意する**：`MarshalJSON` / `UnmarshalJSON` の中で自分自身の型をそのまま `json.Marshal` / `json.Unmarshal` に渡すと無限ループになります。構造体自体をカスタマイズしたい場合は、`type Alias Event` のように\*\*型エイリアス（新しい型定義）\*\*を挟んで呼び出すのが定番テクニックです。
+
 ## 7-3 データベースを利用しよう
 
 ## 7-4 Webアプリケーションを作成しよう
