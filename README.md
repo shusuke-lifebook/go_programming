@@ -1,5 +1,9 @@
 # go_programming
 
 ## リンク集
-[Goのリファレンス](https://go.dev/ref/sepc)
-[ASCIIコードの一覧](https://www.ascii-code.com/ASCII)
+- [Goのリファレンス](https://go.dev/ref/sepc)
+- [ASCIIコードの一覧](https://www.ascii-code.com/ASCII)
+- [talib](https://pkg.go.dev/github.com/markcheno/go-talib)
+  - go get github.com/markcheno/go-talib
+- [quote](https://pkg.go.dev/github.com/markcheno/go-quote)
+  - go get github.com/markcheno/go-quote
