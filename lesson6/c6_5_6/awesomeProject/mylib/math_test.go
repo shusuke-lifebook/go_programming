@@ -28,8 +28,3 @@ func Example() {
 	v := Average([]int{1, 2, 3, 4, 5, 6})
 	fmt.Println(v)
 }
-
-func ExamplePerson2_Say() {
-	p := Person2{"Mike", 20}
-	p.Say()
-}
