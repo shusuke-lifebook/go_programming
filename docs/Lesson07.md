@@ -627,3 +627,323 @@ rows, err := db.Query("SELECT id, name FROM users WHERE name = ?", userInput)
 * **テーブル名やカラム名はプレースホルダにできない**：もしソート順のカラム名などを動的に変えたい場合は、許可された値のリスト（ホワイトリスト）と一致するかを `switch` 文などで検証してから使用します。
 
 ## 7-4 Webアプリケーションを作成しよう
+
+Go言語の標準ライブラリ（`os`、`net/http`、`html/template`）だけで、実用的な Web アプリケーションを外部フレームワークなしに構築できます。ここでは、Go公式チュートリアルでもおなじみの\*\*「テキストページを表示・編集・保存するシンプルなWikiアプリ」\*\*を段階的に作っていきます。
+
+---
+
+### 7-4-1 テキストを編集して表示するアプリケーションを作ろう
+
+今回作成するアプリケーションの全体像と、用意するファイル構成・URL（ルーティング）は以下のとおりです。
+
+#### 機能とルーティング
+
+| URL | 役割 |
+| :--- | :--- |
+| `/view/<タイトル>` | テキストファイルを読み込んで表示する |
+| `/edit/<タイトル>` | テキストを編集するフォームを表示する |
+| `/save/<タイトル>` | フォームから送信された内容をファイルに保存し、`/view/<タイトル>` へリダイレクトする |
+
+#### ディレクトリ構成
+
+```text
+gowiki/
+├── main.go      // アプリケーション本体
+├── view.html    // 表示用テンプレート
+├── edit.html    // 編集用テンプレート
+└── test.txt     // 保存されるデータファイル（自動生成）
+```
+
+---
+
+### 7-4-2 osパッケージでテキストファイルの読み書きをしよう
+
+まず、Wiki の1ページを表す `Page` 構造体と、ファイルを保存する `save` メソッド・ファイルを読み込む `loadPage` 関数を **`os`** パッケージで作ります。
+
+```go
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+type Page struct {
+	Title string
+	Body  []byte
+}
+
+// ファイルに保存するメソッド（パーミッション 0600: 所有者のみ読み書き可）
+func (p *Page) save() error {
+	filename := p.Title + ".txt"
+	return os.WriteFile(filename, p.Body, 0600)
+}
+
+// ファイルから読み込む関数
+func loadPage(title string) (*Page, error) {
+	filename := title + ".txt"
+	body, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, err
+	}
+	return &Page{Title: title, Body: body}, nil
+}
+
+func main() {
+	// 動作確認：保存して読み込む
+	p1 := &Page{Title: "test", Body: []byte("これはテストページです。")}
+	p1.save()
+
+	p2, _ := loadPage("test")
+	fmt.Println(string(p2.Body))
+}
+```
+
+#### ポイント
+
+* **`os.WriteFile` / `os.ReadFile`**：ファイルのオープン・読み書き・クローズを1行でまとめて行ってくれる便利な関数です。
+
+---
+
+### 7-4-3 Webサーバーを立ち上げよう
+
+次に、**`net/http`** パッケージを使って Web サーバーを起動し、`/view/` にアクセスされたらファイルの中身を返すようにします。
+
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+)
+
+func viewHandler(w http.ResponseWriter, r *http.Request) {
+	// URL の "/view/" 以降をタイトルとして取り出す
+	title := r.URL.Path[len("/view/"):]
+	p, err := loadPage(title)
+	if err != nil {
+		http.Error(w, "ページが見つかりません", http.StatusNotFound)
+		return
+	}
+	fmt.Fprintf(w, "<h1>%s</h1><div>%s</div>", p.Title, p.Body)
+}
+
+func main() {
+	http.HandleFunc("/view/", viewHandler)
+	fmt.Println("サーバーを起動します: http://localhost:8080/view/test")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+```
+
+#### 動作確認
+
+`go run main.go` を実行してブラウザで `http://localhost:8080/view/test` にアクセスすると、保存しておいた `test.txt` の内容が表示されます。
+
+---
+
+### 7-4-4 HTMLのテンプレートを利用しよう
+
+Go のコードの中に HTML を直接書くのは見通しが悪いため、**`html/template`** パッケージを使って HTML を別ファイルに切り出します。`html/template` は **XSS（クロスサイトスクリプティング）対策の自動エスケープ**も行ってくれるため安全です。
+
+#### `view.html`（表示用）
+
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="UTF-8"><title>{{.Title}}</title></head>
+<body>
+  <h1>{{.Title}}</h1>
+  <p>[<a href="/edit/{{.Title}}">編集する</a>]</p>
+  <div>{{printf "%s" .Body}}</div>
+</body>
+</html>
+```
+
+#### `edit.html`（編集用）
+
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="UTF-8"><title>{{.Title}} の編集</title></head>
+<body>
+  <h1>{{.Title}} の編集</h1>
+  <form action="/save/{{.Title}}" method="POST">
+    <div>
+      <textarea name="body" rows="10" cols="60">{{printf "%s" .Body}}</textarea>
+    </div>
+    <div>
+      <input type="submit" value="保存">
+    </div>
+  </form>
+</body>
+</html>
+```
+
+#### Go 側のテンプレート描画処理
+
+```go
+import "html/template"
+
+func renderTemplate(w http.ResponseWriter, tmpl string, p *Page) {
+	t, err := template.ParseFiles(tmpl + ".html")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	err = t.Execute(w, p)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+```
+
+---
+
+### 7-4-5 Webページからの入力内容をファイルに保存しよう
+
+編集画面（`/edit/`）と保存処理（`/save/`）のハンドラーを追加します。
+
+* `/view/` でファイルが存在しない場合は、新規作成できるように `/edit/` へリダイレクトします。
+* `/save/` では `r.FormValue("body")` でフォームの送信内容を受け取り、ファイルへ保存した後に `/view/` へリダイレクトします。
+
+```go
+func viewHandler(w http.ResponseWriter, r *http.Request) {
+	title := r.URL.Path[len("/view/"):]
+	p, err := loadPage(title)
+	if err != nil {
+		// ページが存在しない場合は編集画面へ誘導する
+		http.Redirect(w, r, "/edit/"+title, http.StatusFound)
+		return
+	}
+	renderTemplate(w, "view", p)
+}
+
+func editHandler(w http.ResponseWriter, r *http.Request) {
+	title := r.URL.Path[len("/edit/"):]
+	p, err := loadPage(title)
+	if err != nil {
+		// 新規ページの場合は空の Page 構造体を用意
+		p = &Page{Title: title}
+	}
+	renderTemplate(w, "edit", p)
+}
+
+func saveHandler(w http.ResponseWriter, r *http.Request) {
+	title := r.URL.Path[len("/save/"):]
+	body := r.FormValue("body") // フォームの name="body" の値を取得
+	p := &Page{Title: title, Body: []byte(body)}
+	if err := p.save(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// 保存後に表示画面へリダイレクト
+	http.Redirect(w, r, "/view/"+title, http.StatusFound)
+}
+```
+
+---
+
+### 7-4-6 Webアプリケーションのコードを効率化しよう
+
+このままでも動作しますが、実用上・セキュリティ上の改善ポイントが2つあります。
+
+1. **テンプレートを毎回読み込まない（キャッシュする）** リクエストのたびに `template.ParseFiles` でディスクから HTML を読み込むのは非効率です。**`template.Must`** を使って起動時に1度だけ読み込んで使い回します。
+2. **URLのバリデーションを共通化する（クロージャの活用）** `../../etc/passwd` のような不正なファイル名を指定される（ディレクトリトラバーサル攻撃）のを防ぐため、`regexp` でURLを検証し、検証ロジックをラッパー関数（`makeHandler`）にまとめます。
+
+#### 改善後の `main.go`（完成版）
+
+```go
+package main
+
+import (
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"os"
+	"regexp"
+)
+
+type Page struct {
+	Title string
+	Body  []byte
+}
+
+func (p *Page) save() error {
+	return os.WriteFile(p.Title+".txt", p.Body, 0600)
+}
+
+func loadPage(title string) (*Page, error) {
+	body, err := os.ReadFile(title + ".txt")
+	if err != nil {
+		return nil, err
+	}
+	return &Page{Title: title, Body: body}, nil
+}
+
+// 1. 起動時にテンプレートを1度だけ読み込んでキャッシュする
+var templates = template.Must(template.ParseFiles("edit.html", "view.html"))
+
+func renderTemplate(w http.ResponseWriter, tmpl string, p *Page) {
+	if err := templates.ExecuteTemplate(w, tmpl+".html", p); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// 2. 許可するURLパターン（英数字のみ）
+var validPath = regexp.MustCompile("^/(edit|save|view)/([a-zA-Z0-9]+)$")
+
+// 共通のバリデーションを行うラッパー関数（クロージャ）
+func makeHandler(fn func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		m := validPath.FindStringSubmatch(r.URL.Path)
+		if m == nil {
+			http.NotFound(w, r)
+			return
+		}
+		fn(w, r, m[2]) // 抽出したタイトルを引数として渡す
+	}
+}
+
+func viewHandler(w http.ResponseWriter, r *http.Request, title string) {
+	p, err := loadPage(title)
+	if err != nil {
+		http.Redirect(w, r, "/edit/"+title, http.StatusFound)
+		return
+	}
+	renderTemplate(w, "view", p)
+}
+
+func editHandler(w http.ResponseWriter, r *http.Request, title string) {
+	p, err := loadPage(title)
+	if err != nil {
+		p = &Page{Title: title}
+	}
+	renderTemplate(w, "edit", p)
+}
+
+func saveHandler(w http.ResponseWriter, r *http.Request, title string) {
+	body := r.FormValue("body")
+	p := &Page{Title: title, Body: []byte(body)}
+	if err := p.save(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/view/"+title, http.StatusFound)
+}
+
+func main() {
+	http.HandleFunc("/view/", makeHandler(viewHandler))
+	http.HandleFunc("/edit/", makeHandler(editHandler))
+	http.HandleFunc("/save/", makeHandler(saveHandler))
+
+	fmt.Println("サーバーを起動します: http://localhost:8080/view/test")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+```
+
+#### ポイント
+
+* **高階関数（クロージャ）で重複を排除**：各ハンドラーで繰り返していた URL 切り出し・バリデーション処理を `makeHandler` に集約することで、コードがすっきりし、検証漏れも防げます。
+
