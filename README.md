@@ -7,3 +7,6 @@
   - go get github.com/markcheno/go-talib
 - [quote](https://pkg.go.dev/github.com/markcheno/go-quote)
   - go get github.com/markcheno/go-quote
+- [testify](https://github.com/stretchr/testify)
+  - go get github.com/stretchr/testify
+- [zap](https://pkg.go.dev/go.uber.org/zap)
