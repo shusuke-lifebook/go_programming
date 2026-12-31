@@ -13,12 +13,12 @@ services:
       MYSQL_ALLOW_EMPTY_PASSWORD: yes
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "mysql"]
-      interval: 3s
+      interval: 5s
       timeout: 5s
-      retries: 5
-      start_period: 5s
+      retries: 20
+      start_period: 30s
     # always にすると常に再起動する設定ですが、今回は no に設定しています。
-    restart: no　
+    restart: no
     volumes:
       - ./external-apps/db/:/docker-entrypoint-initdb.d
     networks:
