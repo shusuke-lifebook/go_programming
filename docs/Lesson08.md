@@ -333,6 +333,258 @@ func OpenMySQL(cfg *config.Config) (*sql.DB, error) {
 
 ## 8-3 モデルを実装しよう
 
+ここからは、MVCモデルの **M（Model）** にあたるデータ構造とデータベース操作を実装していきます。本節では Go言語で最も定番の ORM である **GORM**（`gorm.io/gorm`）と MySQL ドライバ（`gorm.io/driver/mysql`）を使用します。（SQLite を使う場合は `gorm.io/driver/sqlite` を使用します）
+
+#### 事前準備（パッケージのインストール）
+
+```bash
+go get -u gorm.io/gorm
+go get -u gorm.io/driver/mysql
+go get -u gorm.io/driver/sqlite
+```
+
+---
+
+### 8-3-1 データベースに接続しよう
+
+GORM を使って MySQL に接続し、`*gorm.DB` インスタンスを初期化します。内部のコネクションプール設定は、GORM から取得した `*sql.DB` に対して行います。
+
+#### `models/db.go`
+
+```go
+package models
+
+import (
+	"fmt"
+	"time"
+
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"myapp/config"
+)
+
+// OpenDB は GORM 経由で MySQL に接続し、*gorm.DB を返す
+func OpenDB(cfg *config.Config) (*gorm.DB, error) {
+	// DSN（Data Source Name）を組み立てる
+	// parseTime=True を指定して DATETIME を Go の time.Time に変換する
+	dsn := fmt.Sprintf(
+		"%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
+		cfg.DBUser,
+		cfg.DBPass,
+		cfg.DBHost,
+		cfg.DBPort,
+		cfg.DBName,
+	)
+
+	gormCfg := &gorm.Config{
+		// 開発環境では発行されたSQLを確認できるように Info に設定
+		Logger: logger.Default.LogMode(logger.Info),
+	}
+
+	db, err := gorm.Open(mysql.Open(dsn), gormCfg)
+	if err != nil {
+		return nil, fmt.Errorf("MySQL接続エラー: %w", err)
+	}
+
+	// コネクションプールの設定
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("sql.DB取得エラー: %w", err)
+	}
+	sqlDB.SetMaxOpenConns(25)
+	sqlDB.SetMaxIdleConns(25)
+	sqlDB.SetConnMaxLifetime(5 * time.Minute)
+
+	return db, nil
+}
+```
+
+#### ポイント
+
+* **`parseTime=True` は必須**：MySQL の `DATETIME` / `TIMESTAMP` カラムを Go の `time.Time` 型にマッピングするために必ず指定します。
+* **`charset=utf8mb4`**：絵文字を含む4バイト文字を安全に扱うために指定します。
+
+---
+
+### 8-3-2 Categoryモデルを作成しよう
+
+アルバムを分類するための **`Category`（カテゴリ）モデル** と、基本的な CRUD 操作（作成・一覧取得・1件取得）を実装します。
+
+#### `models/category.go`
+
+```go
+package models
+
+import (
+	"gorm.io/gorm"
+)
+
+// Category はカテゴリ情報を表す GORM モデル
+type Category struct {
+	ID   uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name string `gorm:"type:varchar(100);not null;unique" json:"name"`
+}
+
+// CreateCategory は新しいカテゴリをDBに保存する
+func CreateCategory(db *gorm.DB, name string) (*Category, error) {
+	cat := &Category{Name: name}
+	if err := db.Create(cat).Error; err != nil {
+		return nil, err
+	}
+	return cat, nil
+}
+
+// GetCategoryByID は指定されたIDのカテゴリを1件取得する
+func GetCategoryByID(db *gorm.DB, id uint) (*Category, error) {
+	var cat Category
+	if err := db.First(&cat, id).Error; err != nil {
+		return nil, err
+	}
+	return &cat, nil
+}
+
+// GetAllCategories はすべてのカテゴリを取得する
+func GetAllCategories(db *gorm.DB) ([]Category, error) {
+	var categories []Category
+	if err := db.Order("id asc").Find(&categories).Error; err != nil {
+		return nil, err
+	}
+	return categories, nil
+}
+```
+
+#### ポイント
+
+* **GORMのタグ指定**：`gorm:"primaryKey;autoIncrement"` のようにタグを記述することで、マイグレーション時のテーブル制約を定義できます。
+* **テーブル名の自動変換**：構造体名 `Category` は、GORM によって自動的に複数形・スネークケースの `categories` テーブルへマッピングされます。
+
+---
+
+### 8-3-3 時間に関する処理を作成しよう
+
+作成日時（`CreatedAt`）や更新日時（`UpdatedAt`）の管理、および API（JSON）や DB とのやり取りでよく使う日付・時刻のヘルパー処理を共通化しておきます。
+
+#### `models/time_util.go`
+
+```go
+package models
+
+import (
+	"fmt"
+	"time"
+)
+
+const (
+	// 日付表示・パース用の標準レイアウト
+	DateLayout     = "2006-01-02"
+	DateTimeLayout = "2006-01-02 15:04:05"
+)
+
+// NowUTC は現在の UTC 時刻を返す
+func NowUTC() time.Time {
+	return time.Now().UTC()
+}
+
+// ParseDate は "YYYY-MM-DD" 形式の文字列を time.Time 型に変換する
+func ParseDate(s string) (time.Time, error) {
+	t, err := time.ParseInLocation(DateLayout, s, time.Local)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("日付の形式が不正です (%s): %w", s, err)
+	}
+	return t, nil
+}
+
+// FormatDate は time.Time 型を "YYYY-MM-DD" 形式の文字列に変換する
+func FormatDate(t time.Time) string {
+	return t.Format(DateLayout)
+}
+```
+
+#### GORMにおける自動タイムスタンプ機能
+
+構造体に **`CreatedAt time.Time`** と **`UpdatedAt time.Time`** を持たせる（または `gorm.Model` を埋め込む）と、GORM が `INSERT` や `UPDATE` の際に自動で現在時刻をセットしてくれます。
+
+---
+
+### 8-3-4 Albumモデルを作成しよう
+
+`Category` とリレーション（関連付け）を持つ **`Album`（アルバム）モデル** を実装します。`Belongs To`（多対1）のリレーションを定義し、`Preload` でカテゴリ情報もあわせて取得できるようにします。
+
+#### `models/album.go`
+
+```go
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// Album はアルバム情報を表す GORM モデル
+type Album struct {
+	ID          uint           `gorm:"primaryKey;autoIncrement" json:"id"`
+	Title       string         `gorm:"type:varchar(255);not null" json:"title"`
+	Artist      string         `gorm:"type:varchar(255);not null" json:"artist"`
+	ReleaseDate time.Time      `gorm:"type:date;not null" json:"release_date"`
+	CategoryID  uint           `gorm:"not null;index" json:"category_id"`
+	Category    Category       `gorm:"foreignKey:CategoryID" json:"category"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"` // 論理削除用
+}
+
+// CreateAlbum は新しいアルバムをDBに保存する
+func CreateAlbum(db *gorm.DB, album *Album) error {
+	return db.Create(album).Error
+}
+
+// GetAlbumByID はID指定でアルバムを取得する（関連する Category も一緒に取得）
+func GetAlbumByID(db *gorm.DB, id uint) (*Album, error) {
+	var album Album
+	// Preload("Category") で categories テーブルの情報を自動で紐付ける
+	if err := db.Preload("Category").First(&album, id).Error; err != nil {
+		return nil, err
+	}
+	return &album, nil
+}
+
+// GetAllAlbums はアルバム一覧を取得する
+func GetAllAlbums(db *gorm.DB) ([]Album, error) {
+	var albums []Album
+	if err := db.Preload("Category").Order("release_date desc").Find(&albums).Error; err != nil {
+		return nil, err
+	}
+	return albums, nil
+}
+
+// UpdateAlbum は既存のアルバム情報を更新する
+func UpdateAlbum(db *gorm.DB, album *Album) error {
+	return db.Save(album).Error
+}
+
+// DeleteAlbum はアルバムを論理削除する
+func DeleteAlbum(db *gorm.DB, id uint) error {
+	return db.Delete(&Album{}, id).Error
+}
+```
+
+#### マイグレーションの実行例
+
+アプリケーション起動時に `AutoMigrate` を呼び出すと、定義した構造体に合わせて MySQL 上にテーブルが自動で作成・更新されます。
+
+```go
+if err := db.AutoMigrate(&models.Category{}, &models.Album{}); err != nil {
+	log.Fatalf("マイグレーションエラー: %v", err)
+}
+```
+
+#### ポイント
+
+* **`Preload("Category")` の活用**：GORM はデフォルトではリレーション先の構造体（`Category`）を自動取得しません。`Preload` を明示することで、N+1問題を防ぎつつ関連データを効率よく読み込めます。
+* **論理削除（`gorm.DeletedAt`）**：`DeletedAt` フィールドを持たせるだけで、`db.Delete` が物理削除（`DELETE`）ではなく論理削除（`UPDATE ... SET deleted_at = NOW()`）として動作し、通常の `Find` / `First` では削除済みレコードが自動的に除外されます。
+
 ## 8-4 コントローラを実装しよう
 
 ## 8-5 ビューを実装しよう
