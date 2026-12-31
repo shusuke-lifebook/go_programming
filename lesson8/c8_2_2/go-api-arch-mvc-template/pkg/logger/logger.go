@@ -31,3 +31,27 @@ func Sync() {
 		zap.Error(err)
 	}
 }
+
+func Info(msg string, keysAndValues ...interface{}) {
+	zapSugaredLogger.Infow(msg, keysAndValues...)
+}
+
+func Debug(msg string, keysAndBalues ...interface{}) {
+	zapSugaredLogger.Debugw(msg, keysAndBalues...)
+}
+
+func Warn(msg string, keysAndValues ...interface{}) {
+	zapSugaredLogger.Warnw(msg, keysAndValues...)
+}
+
+func Error(msg string, keysAndValues ...interface{}) {
+	zapSugaredLogger.Errorw(msg, keysAndValues...)
+}
+
+func Fatal(msg string, keysAndValues ...interface{}) {
+	zapSugaredLogger.Fatalw(msg, keysAndValues...)
+}
+
+func Panic(msg string, keysAndValues ...interface{}) {
+	zapSugaredLogger.Panicw(msg, keysAndValues...)
+}
