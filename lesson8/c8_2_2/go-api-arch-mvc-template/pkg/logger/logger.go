@@ -24,3 +24,10 @@ func init() {
 	}
 	zapSugaredLogger = ZapLogger.Sugar()
 }
+
+func Sync() {
+	err := zapSugaredLogger.Sync()
+	if err != nil {
+		zap.Error(err)
+	}
+}
