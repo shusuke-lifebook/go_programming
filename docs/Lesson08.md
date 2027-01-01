@@ -587,4 +587,200 @@ if err := db.AutoMigrate(&models.Category{}, &models.Album{}); err != nil {
 
 ## 8-4 コントローラを実装しよう
 
+ここからは、MVCモデルの **C（Controller）** にあたる HTTP リクエストの受付・レスポンス返却処理を実装します。
+
+本節では、以下の前提に沿って **Album コントローラ** を作成します。
+
+* `oapi-codegen` で生成されたサーバーインターフェース（`api.ServerInterface`）を満たす構造体として実装する
+* `models` パッケージの関数（GORM 操作）を呼び出してデータを取得・保存する
+* `log/slog` でエラーログを記録し、適切な HTTP ステータスコードと JSON を返す
+
+---
+
+### 8-4-1 Albumコントローラを作成しよう
+
+コントローラには依存関係として `*gorm.DB` をフィールドに持たせ、**コンストラクタ関数（`NewAlbumController`）** 経由で注入します。
+
+#### `controllers/album_controller.go`
+
+```go
+package controllers
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"gorm.io/gorm"
+	"myapp/api"
+	"myapp/models"
+)
+
+// AlbumController はアルバム関連のAPIリクエストを処理するコントローラ
+type AlbumController struct {
+	db *gorm.DB
+}
+
+// NewAlbumController は AlbumController を生成する
+func NewAlbumController(db *gorm.DB) *AlbumController {
+	return &AlbumController{db: db}
+}
+
+// GetAlbums はアルバム一覧を取得して JSON で返す（GET /albums）
+func (c *AlbumController) GetAlbums(w http.ResponseWriter, r *http.Request) {
+	albums, err := models.GetAllAlbums(c.db)
+	if err != nil {
+		slog.Error("アルバム一覧の取得に失敗しました", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "アルバム一覧の取得に失敗しました",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, albums)
+}
+
+// GetAlbumByID は指定されたIDのアルバムを1件取得する（GET /albums/{id}）
+func (c *AlbumController) GetAlbumByID(w http.ResponseWriter, r *http.Request, id int64) {
+	album, err := models.GetAlbumByID(c.db, uint(id))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{
+				"error": "指定されたアルバムが見つかりません",
+			})
+			return
+		}
+		slog.Error("アルバムの取得に失敗しました", "id", id, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "アルバムの取得に失敗しました",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, album)
+}
+
+// CreateAlbum は新しいアルバムを作成する（POST /albums）
+func (c *AlbumController) CreateAlbum(w http.ResponseWriter, r *http.Request) {
+	var req api.CreateAlbumRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "リクエストボディの形式が不正です",
+		})
+		return
+	}
+
+	// 日付文字列を time.Time に変換
+	releaseDate, err := models.ParseDate(req.ReleaseDate)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	album := &models.Album{
+		Title:       req.Title,
+		Artist:      req.Artist,
+		ReleaseDate: releaseDate,
+		CategoryID:  uint(req.CategoryId),
+	}
+
+	if err := models.CreateAlbum(c.db, album); err != nil {
+		slog.Error("アルバムの作成に失敗しました", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "アルバムの作成に失敗しました",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, album)
+}
+
+// UpdateAlbum は既存のアルバム情報を更新する（PUT /albums/{id}）
+func (c *AlbumController) UpdateAlbum(w http.ResponseWriter, r *http.Request, id int64) {
+	album, err := models.GetAlbumByID(c.db, uint(id))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{
+				"error": "指定されたアルバムが見つかりません",
+			})
+			return
+		}
+		slog.Error("更新対象のアルバム取得に失敗しました", "id", id, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "アルバムの更新に失敗しました",
+		})
+		return
+	}
+
+	var req api.UpdateAlbumRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "リクエストボディの形式が不正です",
+		})
+		return
+	}
+
+	releaseDate, err := models.ParseDate(req.ReleaseDate)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	album.Title = req.Title
+	album.Artist = req.Artist
+	album.ReleaseDate = releaseDate
+	album.CategoryID = uint(req.CategoryId)
+
+	if err := models.UpdateAlbum(c.db, album); err != nil {
+		slog.Error("アルバムの更新に失敗しました", "id", id, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "アルバムの更新に失敗しました",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, album)
+}
+
+// DeleteAlbum は指定されたIDのアルバムを論理削除する（DELETE /albums/{id}）
+func (c *AlbumController) DeleteAlbum(w http.ResponseWriter, r *http.Request, id int64) {
+	if err := models.DeleteAlbum(c.db, uint(id)); err != nil {
+		slog.Error("アルバムの削除に失敗しました", "id", id, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "アルバムの削除に失敗しました",
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeJSON は JSON レスポンスを共通形式で書き出すヘルパー関数
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(data); err != nil {
+		slog.Error("JSONレスポンスの書き込みに失敗しました", "error", err)
+	}
+}
+```
+
+---
+
+#### ポイント
+
+* **エラーの種類でステータスコードを分ける**
+  * リクエストJSONのデコード失敗や日付形式エラー：`400 Bad Request`
+  * GORM が `gorm.ErrRecordNotFound` を返した場合（`errors.Is` で判定）：`404 Not Found`
+  * DB接続エラーなどサーバー側の予期しないエラー：`500 Internal Server Error`（詳細はログに出し、クライアントには安全なメッセージのみ返す）
+* **共通ヘルパー `writeJSON` の活用**
+  * `Content-Type` ヘッダーの設定や `WriteHeader` の呼び出しを共通化することで、各メソッドの見通しが良くなります。
+* **インターフェースの実装確認**
+  * `oapi-codegen` の `ServerInterface` とメソッドシグネチャが一致しているかをコンパイル時に保証したい場合は、`var _ api.ServerInterface = (*AlbumController)(nil)` のようなチェック行を置いておくと安心です（全エンドポイントを1つのコントローラで実装する場合）。
+
 ## 8-5 ビューを実装しよう
