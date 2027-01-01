@@ -71,3 +71,14 @@ func (a *AlbumHandler) UpdateAlbumById(c *gin.Context, ID int) {
 	}
 	c.JSON(http.StatusOK, album)
 }
+
+func (a *AlbumHandler) DeleteAlbumById(c *gin.Context, ID int) {
+	album := models.Album{ID: ID}
+
+	if err := album.Delete(); err != nil {
+		logger.Error(err.Error())
+		c.JSON(http.StatusInternalServerError, api.ErrorResponse{Message: err.Error()})
+		return
+	}
+	c.JSON(http.StatusNoContent, nil)
+}
