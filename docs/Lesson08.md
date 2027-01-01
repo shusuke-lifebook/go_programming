@@ -784,3 +784,244 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
   * `oapi-codegen` の `ServerInterface` とメソッドシグネチャが一致しているかをコンパイル時に保証したい場合は、`var _ api.ServerInterface = (*AlbumController)(nil)` のようなチェック行を置いておくと安心です（全エンドポイントを1つのコントローラで実装する場合）。
 
 ## 8-5 ビューを実装しよう
+
+Web API における **V（View）** は、クライアントに返す **JSON レスポンス** や、開発者・利用者が API を試すための **Swagger UI（ドキュメント画面）** が該当します。
+
+本節では、`8-2`〜`8-4` で作成した設定・ロガー・モデル・コントローラを `main.go` でつなぎ合わせ、API サーバーを起動して動作確認を行い、最後に実務で必須となるミドルウェアを追加します。
+
+---
+
+### 8-5-1 APIサーバーを起動しよう
+
+`oapi-codegen` が生成したルーティング登録関数（`api.HandlerFromMux`）を使ってコントローラを標準の `http.ServeMux` に登録します。あわせて、**`api/openapi.yaml` をブラウザ上で閲覧・実行できる Swagger UI** も同時に公開します。
+
+#### 1. Swagger UI 用の HTML を用意する（`swagger/index.html`）
+
+外部パッケージを追加せずに、CDN 版の Swagger UI を使う軽量な構成です。
+
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>MyApp API - Swagger UI</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    window.onload = () => {
+      SwaggerUIBundle({
+        url: "/openapi.yaml",
+        dom_id: "#swagger-ui",
+      });
+    };
+  </script>
+</body>
+</html>
+```
+
+#### 2. `main.go` でサーバー・Swagger・ルーティングを起動する
+
+```go
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+
+	"myapp/api"
+	"myapp/config"
+	"myapp/controllers"
+	"myapp/logger"
+	"myapp/models"
+)
+
+func main() {
+	// 1. 設定とロガーの初期化
+	cfg := config.Load()
+	logger.Init(cfg.Env)
+
+	// 2. DB接続（GORM + MySQL）とマイグレーション
+	db, err := models.OpenDB(cfg)
+	if err != nil {
+		slog.Error("データベース接続に失敗しました", "error", err)
+		os.Exit(1)
+	}
+	if err := db.AutoMigrate(&models.Category{}, &models.Album{}); err != nil {
+		slog.Error("マイグレーションに失敗しました", "error", err)
+		os.Exit(1)
+	}
+
+	// 3. ルーター（ServeMux）を作成
+	mux := http.NewServeMux()
+
+	// 4. OpenAPI定義ファイルと Swagger UI を配信
+	mux.HandleFunc("GET /openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		http.ServeFile(w, r, "api/openapi.yaml")
+	})
+	mux.Handle("GET /swagger/", http.StripPrefix("/swagger/", http.FileServer(http.Dir("swagger"))))
+
+	// 5. oapi-codegen で生成されたハンドラーにコントローラを登録
+	albumCtrl := controllers.NewAlbumController(db)
+	api.HandlerFromMux(albumCtrl, mux)
+
+	// 6. サーバー起動
+	addr := fmt.Sprintf(":%s", cfg.Port)
+	slog.Info("APIサーバーを起動します", "addr", addr, "swagger", "http://localhost"+addr+"/swagger/")
+
+	if err := http.ListenAndServe(addr, mux); err != nil {
+		slog.Error("サーバーが異常終了しました", "error", err)
+		os.Exit(1)
+	}
+}
+```
+
+#### ポイント
+
+* **`GET /openapi.yaml` を直接配信する**：Swagger UI が読み込むスキーマを `api/openapi.yaml` そのものにすることで、設計書とドキュメント画面のズレを防ぎます。
+* **本番環境での制限**：Swagger UI を社外に公開したくない場合は、`if cfg.Env == "development"` のときだけ `/swagger/` を登録するように制御します。
+
+---
+
+### 8-5-2 APIの状態を確認する
+
+サーバーを起動したら、以下の方法で API が正常に稼働しているかを確認します。
+
+#### 1. サーバーの起動
+
+```bash
+go run main.go
+```
+
+#### 2. Swagger UI から確認する
+
+ブラウザで次の URL にアクセスすると、API 一覧画面が表示されます。
+
+```text
+http://localhost:8080/swagger/
+```
+
+各エンドポイントを開き、**「Try it out」→「Execute」** をクリックするだけで、ブラウザ上から実際にリクエストを送信し、ステータスコードと JSON レスポンスを確認できます。
+
+#### 3. `curl` コマンドでヘルスチェック・CRUDを確認する
+
+ターミナルから動作確認する例です。
+
+```bash
+# ヘルスチェック
+curl -i http://localhost:8080/health
+
+# アルバム一覧の取得
+curl -s http://localhost:8080/albums
+
+# アルバムの新規作成（POST）
+curl -i -X POST http://localhost:8080/albums \
+  -H "Content-Type: application/json" \
+  -d '{"title":"First Album","artist":"Sample Artist","release_date":"2026-12-01","category_id":1}'
+```
+
+---
+
+### 8-5-3 ミドルウェアを追加しよう
+
+**ミドルウェア**は、HTTP リクエストがコントローラに到達する前後で\*\*共通処理（アクセスログ、CORSヘッダー付与、panic回復など）\*\*を挟み込む仕組みです。
+
+#### `middleware/middleware.go`
+
+```go
+package middleware
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+)
+
+// statusRecorder はレスポンスのステータスコードを記録するためのラッパー
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (rec *statusRecorder) WriteHeader(code int) {
+	rec.status = code
+	rec.ResponseWriter.WriteHeader(code)
+}
+
+// Logging はすべてのリクエストのメソッド・パス・ステータス・処理時間を記録する
+func Logging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+
+		next.ServeHTTP(rec, r)
+
+		slog.Info("HTTPリクエスト",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", rec.status,
+			"duration", time.Since(start).String(),
+		)
+	})
+}
+
+// CORS はフロントエンド等からのクロスオリジンリクエストを許可する
+func CORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		// プリフライトリクエスト（OPTIONS）はここで204を返して終了
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Recovery はハンドラー内で panic が起きてもサーバー全体が落ちないように保護する
+func Recovery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				slog.Error("panicを検知しました", "recover", rec, "path", r.URL.Path)
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(http.StatusInternalServerError)
+				w.Write([]byte(`{"error":"サーバー内部エラーが発生しました"}`))
+			}
+		}()
+
+		next.ServeHTTP(w, r)
+	})
+}
+```
+
+#### `main.go` への適用例
+
+ミドルウェアは `mux` をラップして `http.ListenAndServe` に渡します。
+
+```go
+// 適用順：Recovery（外側）→ Logging → CORS → mux（内側）
+var handler http.Handler = mux
+handler = middleware.CORS(handler)
+handler = middleware.Logging(handler)
+handler = middleware.Recovery(handler)
+
+if err := http.ListenAndServe(addr, handler); err != nil {
+	slog.Error("サーバーが異常終了しました", "error", err)
+	os.Exit(1)
+}
+```
+
+#### ポイント
+
+* **`Recovery` は一番外側に置く**：他のミドルウェアやコントローラ内で `panic` が発生しても、サーバープロセス全体が終了せず、`500 Internal Server Error` を返して稼働を続けられます。
+* **標準の `http.Handler` をそのまま使える**：サードパーティのフレームワークに依存しないため、`oapi-codegen` の標準 `net/http` サーバーとそのまま組み合わせて利用できます。
