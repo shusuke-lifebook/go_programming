@@ -1,11 +1,14 @@
 package models_test
 
 import (
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/suite"
 	"gorm.io/gorm"
 
@@ -103,4 +106,61 @@ func (suite *AlbumTestSuite) TestAnniversary() {
 	suite.Assert().Equal(1, album.Anniversary(mockedClock))
 	album = models.Album{ReleaseDate: Str2time("2020-04-01")}
 	suite.Assert().Equal(2, album.Anniversary(mockedClock))
+}
+
+func (suite *AlbumTestSuite) MockDB() sqlmock.Sqlmock {
+	mock, mockGormDB := tester.MockDB()
+	models.DB = mockGormDB
+	return mock
+}
+
+func (suite *AlbumTestSuite) TestAlbumCreateFailure() {
+	mockDB := suite.MockDB()
+	mockDB.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `categories` WHERE `categories`.`name` = ? ORDER BY `categories`.`id` LIMIT ?")).WithArgs("sports", 1).WillReturnError(errors.New("create error"))
+	createdAlbum, err := models.CreateAlbum("Test", Str2time("2023-01-01"), "sports")
+	suite.Assert().Nil(createdAlbum)
+	suite.Assert().NotNil(err)
+	suite.Assert().Equal("create error", err.Error())
+}
+
+func (suite *AlbumTestSuite) TestAlbumGetFailure() {
+	mockDB := suite.MockDB()
+	mockDB.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `albums` WHERE `albums`.`id` = ? ORDER BY `albums`.`id` LIMIT ?")).WithArgs(1, 1).WillReturnError(errors.New("get error"))
+	album, err := models.GetAlbum(1)
+	suite.Assert().Nil(album)
+	suite.Assert().NotNil(err)
+	suite.Assert().Equal("get error", err.Error())
+}
+
+func (suite *AlbumTestSuite) TestAlbumSaveFailure() {
+	mockDB := suite.MockDB()
+	mockDB.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `categories` WHERE `categories`.`name` = ? ORDER BY `categories`.`id` LIMIT ?")).WithArgs("sports", 1).WillReturnError(errors.New("save error"))
+
+	album := models.Album{
+		Title:       "updated",
+		ReleaseDate: Str2time("2023-01-01"),
+		Category:    &models.Category{Name: "sports"},
+	}
+
+	err := album.Save()
+	suite.Assert().NotNil(err)
+	suite.Assert().Equal("save error", err.Error())
+}
+
+func (suite *AlbumTestSuite) TestAlbumDeleteFailure() {
+	mockDB := suite.MockDB()
+	mockDB.ExpectBegin()
+	mockDB.ExpectExec("DELETE FROM `albums` WHERE id = ?").WithArgs(0).WillReturnError(errors.New("delete error"))
+	mockDB.ExpectRollback()
+	mockDB.ExpectCommit()
+
+	album := models.Album{
+		Title:       "Test",
+		ReleaseDate: Str2time("2023-01-01"),
+		Category:    &models.Category{Name: "sports"},
+	}
+
+	err := album.Delete()
+	suite.Assert().NotNil(err)
+	suite.Assert().Equal("delete error", err.Error())
 }
