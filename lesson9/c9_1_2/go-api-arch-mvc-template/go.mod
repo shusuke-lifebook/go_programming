@@ -3,6 +3,7 @@ module go-api-arch-mvc-template
 go 1.27.5
 
 require (
+	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/gin-contrib/cors v1.7.13
 	github.com/gin-contrib/timeout v1.2.7

@@ -13,3 +13,4 @@
 - [cors](https://github.com/gin-contrib/cors)
 - [timeout](https://github.com/gin-contrib/timeout")
 - [zap](https://github.com/gin-contrib/zap)
+- [go-sqlmock](https://github.com/DATA-DOG/go-sqlmock)
