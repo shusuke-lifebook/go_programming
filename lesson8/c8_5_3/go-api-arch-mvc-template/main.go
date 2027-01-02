@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	middleware "github.com/oapi-codegen/gin-middleware"
 	swaggerFiles "github.com/swaggo/files"
@@ -25,12 +26,19 @@ import (
 	"go-api-arch-mvc-template/pkg/logger"
 )
 
+func corsMiddleware(allowOrigins []string) gin.HandlerFunc {
+	config := cors.DefaultConfig()
+	config.AllowOrigins = allowOrigins
+	return cors.New(config)
+}
+
 func main() {
 	if err := models.SetDatabase(models.InstanceMySQL); err != nil {
 		logger.Error(err.Error())
 	}
 
 	router := gin.Default()
+	router.Use(corsMiddleware(configs.Config.APICorsAllowOrigins))
 
 	swagger, err := api.GetSpec()
 	if err != nil {

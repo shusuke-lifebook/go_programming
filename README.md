@@ -10,3 +10,4 @@
 - [testify](https://github.com/stretchr/testify)
   - go get github.com/stretchr/testify
 - [zap](https://pkg.go.dev/go.uber.org/zap)
+- [cors](https://github.com/gin-contrib/cors)
