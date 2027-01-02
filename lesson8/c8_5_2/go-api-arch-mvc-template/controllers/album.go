@@ -1,3 +1,4 @@
+// Package controllers contains the handlers for the album API.
 package controllers
 
 import (
