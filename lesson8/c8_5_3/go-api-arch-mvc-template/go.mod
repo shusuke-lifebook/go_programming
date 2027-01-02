@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/gin-contrib/cors v1.7.13
+	github.com/gin-contrib/timeout v1.2.7
 	github.com/gin-gonic/gin v1.13.0
 	github.com/oapi-codegen/gin-middleware v1.2.1
 	github.com/oapi-codegen/runtime v1.11.0
