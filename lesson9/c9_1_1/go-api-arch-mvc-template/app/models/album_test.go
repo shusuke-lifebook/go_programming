@@ -1,6 +1,8 @@
 package models_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,9 +37,55 @@ func Str2time(t string) time.Time {
 }
 
 func (suite *AlbumTestSuite) TestAlbum() {
+	createdAlbum, err := models.CreateAlbum("Test", time.Now(), "sports")
+	suite.Assert().Nil(err)
+	suite.Assert().Equal("Test", createdAlbum.Title)
+	suite.Assert().NotNil(createdAlbum.ReleaseDate)
+	suite.Assert().NotNil(createdAlbum.Category.ID)
+	suite.Assert().Equal("sports", createdAlbum.Category.Name)
 
+	getAlbum, err := models.GetAlbum(createdAlbum.ID)
+	suite.Assert().Nil(err)
+	suite.Assert().Equal("Test", getAlbum.Title)
+	suite.Assert().NotNil(getAlbum.ReleaseDate)
+	suite.Assert().NotNil(getAlbum.Category.ID)
+	suite.Assert().Equal("sports", getAlbum.Category.Name)
+
+	getAlbum.Title = "updated"
+	err = getAlbum.Save()
+	suite.Assert().Nil(err)
+	updatedAlbum, err := models.GetAlbum(createdAlbum.ID)
+	suite.Assert().Nil(err)
+	suite.Assert().Equal("updated", updatedAlbum.Title)
+	suite.Assert().NotNil(updatedAlbum.ReleaseDate)
+	suite.Assert().NotNil(updatedAlbum.Category.ID)
+	suite.Assert().Equal("sports", updatedAlbum.Category.Name)
+
+	err = updatedAlbum.Delete()
+	suite.Assert().Nil(err)
+	deletedAlbum, err := models.GetAlbum(updatedAlbum.ID)
+	suite.Assert().Nil(deletedAlbum)
+	suite.Assert().True(strings.Contains("record not found", err.Error()))
 }
 
 func (suite *AlbumTestSuite) TestAlbumMarshal() {
-
+	album := models.Album{
+		Title:       "Test",
+		ReleaseDate: Str2time("2023-01-01"),
+		Category: &models.Category{
+			Name: "sports",
+		},
+	}
+	aniversary := time.Now().Year() - 2023
+	albumJSON, err := album.MarshalJSON()
+	suite.Assert().Nil(err)
+	suite.Assert().JSONEq(fmt.Sprintf(`{
+         "anniversary":%d,
+         "category":{
+             "id":0,"name":"sports"
+         },
+         "id":0,
+         "releaseDate":"2023-01-01",
+         "title":"Test"
+    }`, aniversary), string(albumJSON))
 }
