@@ -6,6 +6,7 @@ require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/gin-contrib/cors v1.7.13
 	github.com/gin-contrib/timeout v1.2.7
+	github.com/gin-contrib/zap v1.1.13
 	github.com/gin-gonic/gin v1.13.0
 	github.com/oapi-codegen/gin-middleware v1.2.1
 	github.com/oapi-codegen/runtime v1.11.0
@@ -61,7 +62,7 @@ require (
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.8.0 // indirect
-	go.uber.org/multierr v1.10.0 // indirect
+	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/arch v0.29.0 // indirect

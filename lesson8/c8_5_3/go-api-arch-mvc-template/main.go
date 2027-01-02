@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-contrib/timeout"
+	ginzap "github.com/gin-contrib/zap"
 	"github.com/gin-gonic/gin"
 	middleware "github.com/oapi-codegen/gin-middleware"
 	swaggerFiles "github.com/swaggo/files"
@@ -49,6 +50,9 @@ func main() {
 	}
 
 	router := gin.Default()
+
+	router.Use(ginzap.Ginzap(logger.ZapLogger, time.RFC3339, true))
+	router.Use(ginzap.RecoveryWithZap(logger.ZapLogger, true))
 	router.Use(corsMiddleware(configs.Config.APICorsAllowOrigins))
 
 	swagger, err := api.GetSpec()
