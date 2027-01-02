@@ -89,3 +89,18 @@ func (suite *AlbumTestSuite) TestAlbumMarshal() {
          "title":"Test"
     }`, aniversary), string(albumJSON))
 }
+
+func (suite *AlbumTestSuite) TestAnniversary() {
+	mockedClock := tester.NewMockClock(Str2time("2022-04-01"))
+
+	album := models.Album{ReleaseDate: Str2time("2022-04-01")}
+	suite.Assert().Equal(0, album.Anniversary(mockedClock))
+	album = models.Album{ReleaseDate: Str2time("2021-04-02")}
+	suite.Assert().Equal(0, album.Anniversary(mockedClock))
+	album = models.Album{ReleaseDate: Str2time("2021-04-01")}
+	suite.Assert().Equal(1, album.Anniversary(mockedClock))
+	album = models.Album{ReleaseDate: Str2time("2020-04-02")}
+	suite.Assert().Equal(1, album.Anniversary(mockedClock))
+	album = models.Album{ReleaseDate: Str2time("2020-04-01")}
+	suite.Assert().Equal(2, album.Anniversary(mockedClock))
+}
