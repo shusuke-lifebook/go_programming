@@ -366,6 +366,166 @@ ok      myapp/models    0.012s
 
 ## 9-3 MySQLを使ってテストを実行しよう
 
+`9-1` の SQLite や `9-2` の `go-sqlmock` は高速で手軽ですが、MySQL 固有の SQL 構文・文字コード（`utf8mb4`）・照合順序・外部キー制約の挙動までは完全に再現できません。
+
+そこで **`testcontainers-go`** パッケージを使うと、テストコードの実行中に **Docker で本物の MySQL コンテナを自動起動**し、テスト終了後に自動で破棄する信頼性の高い結合テストを実現できます。
+
+#### 事前準備
+
+1. **Docker が起動していること**（Docker Desktop や Colima など）
+2. **パッケージのインストール**
+
+```bash
+go get -u github.com/testcontainers/testcontainers-go
+go get -u github.com/testcontainers/testcontainers-go/modules/mysql
+```
+
+---
+
+### 9-3-1 MySQLを使用したテストの実行
+
+`testcontainers/modules/mysql` の `mysql.Run` を使って MySQL コンテナを起動し、取得した接続文字列（DSN）を GORM に渡してテストを実行します。
+
+#### `models/album_mysql_test.go`
+
+```go
+package models_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	tcmysql "github.com/testcontainers/testcontainers-go/modules/mysql"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	"myapp/models"
+)
+
+// setupMySQLContainer は Testcontainers で MySQL 8 コンテナを起動し、
+// マイグレーション済みの *gorm.DB を返すヘルパー関数
+func setupMySQLContainer(t *testing.T) *gorm.DB {
+	t.Helper()
+	ctx := context.Background()
+
+	// 1. MySQL コンテナを起動
+	container, err := tcmysql.Run(ctx,
+		"mysql:8.0",
+		tcmysql.WithDatabase("testdb"),
+		tcmysql.WithUsername("testuser"),
+		tcmysql.WithPassword("testpass"),
+	)
+	if err != nil {
+		t.Fatalf("MySQLコンテナの起動に失敗しました: %v", err)
+	}
+
+	// 2. テスト終了時にコンテナを自動破棄する
+	t.Cleanup(func() {
+		if err := container.Terminate(ctx); err != nil {
+			t.Errorf("MySQLコンテナの終了に失敗しました: %v", err)
+		}
+	})
+
+	// 3. GORM で使う DSN（接続文字列）を取得（parseTime=true を付与）
+	dsn, err := container.ConnectionString(ctx, "charset=utf8mb4", "parseTime=true", "loc=Local")
+	if err != nil {
+		t.Fatalf("接続文字列の取得に失敗しました: %v", err)
+	}
+
+	// 4. GORM で MySQL に接続
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("GORMでのMySQL接続に失敗しました: %v", err)
+	}
+
+	// 5. テーブルを作成（AutoMigrate）
+	if err := db.AutoMigrate(&models.Category{}, &models.Album{}); err != nil {
+		t.Fatalf("マイグレーションに失敗しました: %v", err)
+	}
+
+	return db
+}
+
+func TestAlbumCRUD_WithMySQL(t *testing.T) {
+	// go test -short 実行時はコンテナ起動をスキップできるようにする
+	if testing.Short() {
+		t.Skip("shortモードのため MySQL コンテナテストをスキップします")
+	}
+
+	db := setupMySQLContainer(t)
+
+	// 1. Category の作成
+	cat, err := models.CreateCategory(db, "Jazz")
+	if err != nil {
+		t.Fatalf("カテゴリ作成エラー: %v", err)
+	}
+
+	// 2. Album の作成
+	releaseDate := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	album := &models.Album{
+		Title:       "Blue Train",
+		Artist:      "John Coltrane",
+		ReleaseDate: releaseDate,
+		CategoryID:  cat.ID,
+	}
+	if err := models.CreateAlbum(db, album); err != nil {
+		t.Fatalf("アルバム作成エラー: %v", err)
+	}
+
+	// 3. 1件取得と Preload の検証
+	got, err := models.GetAlbumByID(db, album.ID)
+	if err != nil {
+		t.Fatalf("アルバム取得エラー: %v", err)
+	}
+	if got.Title != "Blue Train" {
+		t.Errorf("Title = %q; want %q", got.Title, "Blue Train")
+	}
+	if got.Category.Name != "Jazz" {
+		t.Errorf("Category.Name = %q; want %q", got.Category.Name, "Jazz")
+	}
+
+	// 4. 論理削除の検証
+	if err := models.DeleteAlbum(db, album.ID); err != nil {
+		t.Fatalf("アルバム削除エラー: %v", err)
+	}
+	if _, err := models.GetAlbumByID(db, album.ID); err == nil {
+		t.Error("削除済みのアルバムが取得できてしまいました")
+	}
+}
+```
+
+#### テストの実行
+
+通常の `go test` コマンドで実行できます（初回のみ Docker イメージの pull が走るため数秒〜数十秒かかります）。
+
+```bash
+# MySQL コンテナテストを含めてすべて実行
+go test -v ./models/...
+
+# 普段の開発中にコンテナテストをスキップして高速に回す場合
+go test -short -v ./models/...
+```
+
+#### 実行結果（例）
+
+```text
+=== RUN   TestAlbumCRUD_WithMySQL
+--- PASS: TestAlbumCRUD_WithMySQL (8.42s)
+PASS
+ok      myapp/models    8.450s
+```
+
+---
+
+#### ポイント
+
+* **`testing.Short()` で実行を制御する**：Testcontainers はコンテナの起動に数秒かかるため、`go test -short` でスキップできるようにしておくと、日常の単体テストのテンポを落とさずに済みます。
+* **3種類のテスト手法の使い分け**：
+  * **SQLite（`9-1`）**：ローカルで高速に CRUD・リレーションを検証したいとき
+  * **go-sqlmock（`9-2`）**：DBエラーなどの異常系や、発行される SQL 自体を厳密に確認したいとき
+  * **Testcontainers + MySQL（`9-3`）**：CI/CD やリリース前に、本番と同じ MySQL 環境で確実に動作を保証したいとき
+* **接続文字列（DSN）のパラメータ**：`container.ConnectionString(ctx, "charset=utf8mb4", "parseTime=true", "loc=Local")` のように、GORM で必要なオプションを忘れずに渡しましょう。
+
 ## 9-4 コントローラのテストを実行しよう
 
 ## 9-5 インテグレーションテストを実行しよう
